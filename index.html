@@ -93,6 +93,12 @@ aside,article{box-shadow:0 6px 16px #132f3605}
 <aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source">Newest imported</option></select></div></div><div id="list"></div></aside>
 <article id="detail"></article>
 </div></main>
+<dialog id="reviewQueue" aria-labelledby="reviewTitle">
+<div class="row" style="justify-content:space-between"><h2 id="reviewTitle">Review applications</h2><button id="closeQueue">Close</button></div>
+<label>Search your shortlist<input autofocus id="reviewSearch" type="search" placeholder="Company, role or city"></label>
+<div class="row"><label><input id="draftOnly" type="checkbox" style="display:inline;width:auto"> Drafts only</label><small id="reviewCount" role="status"></small></div>
+<div id="reviewRows" style="overflow:auto;max-height:50vh"></div>
+</dialog>
 <dialog id="modal"><form id="entry"><h2>Add an opportunity</h2>
 <label>Job title<input name="title" required></label><label>Company<input name="company" required></label>
 <label>Location<input name="location"></label><label>Posting URL<input name="url" required type="url" pattern="https?://.+" placeholder="https://"></label>
@@ -159,6 +165,48 @@ async function act(action,fields={}){
  }catch(e){if($('modal').open)$('error').textContent=e.message;if($('reminders').open)$('memoError').textContent=e.message;toast(e.message)}
  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
+function emailFor(j){
+ const routes={
+  'https://www.veloastra.com/careers.html':['VeloAstra','info@veloastra.com','Application — GenAI Engineer Fresher'],
+  'https://indishtech.in/openings/ai-engineer-trainee':['IndishTech','careers.in@indishtech.com','Application for AI Engineer Trainee (Fresher) - Chennai']
+ }
+ const route=routes[j.url]
+ return route&&route[0]===j.company?route:null
+}
+function showRows(){
+ const q=$('reviewSearch').value.trim().toLowerCase()
+ const all=data.jobs.filter(j=>j.status==='Shortlisted'&&!j.submitted)
+ const priority=j=>emailFor(j)?2:j.packet?1:0
+ const matches=all.filter(j=>(!$('draftOnly').checked||j.packet)&&[j.company,j.title,j.location].join(' ').toLowerCase().includes(q)).sort((a,b)=>priority(b)-priority(a)||b.score-a.score)
+ $('reviewCount').textContent=matches.length+' of '+all.length+' shortlisted'
+ const list=$('reviewRows')
+ list.replaceChildren()
+ if(!matches.length)list.append(el('p',all.length?'No matches. Clear the search or turn off Drafts only.':'Your queue is empty. Close this window and choose Queue this job.','muted'))
+ for(const j of matches){
+  const b=el('button','','job'),left=el('span',j.title)
+  left.append(el('small',[j.company,j.location,emailFor(j)?'Email application':'',j.packet?'Draft ready':'Needs review'].filter(Boolean).join(' · ')))
+  b.append(left,el('span','Review →','score'))
+  b.onclick=()=>{
+   $('reviewQueue').close()
+   dueOnly=false;$('filter').value='Shortlisted';$('search').value=''
+   selected=j.id;render()
+   const detail=$('detail')
+   detail.tabIndex=-1;detail.focus({preventScroll:true})
+   detail.scrollIntoView({block:'start'})
+   const active=$('list').querySelector('[aria-pressed=true]')
+   if(active)$('list').scrollTop=active.offsetTop-$('list').offsetTop
+  }
+  list.append(b)
+ }
+}
+$('reviewSearch').oninput=showRows
+$('draftOnly').onchange=showRows
+$('closeQueue').onclick=()=>$('reviewQueue').close()
+$('openQueue').onclick=async()=>{
+ $('reviewSearch').value='';$('draftOnly').checked=false
+ showRows();$('reviewQueue').showModal();$('reviewRows').scrollTop=0
+ try{await load()}catch(e){$('reviewCount').textContent='Refresh failed. Showing the last loaded queue.'}
+}
 function render(){
  const q=$('search').value.trim().toLowerCase(),s=$('filter').value
  $('due').setAttribute('aria-pressed',dueOnly)
@@ -167,12 +215,12 @@ function render(){
  if(dueOnly)items.sort((a,b)=>a.followup.localeCompare(b.followup))
  const queued=data.jobs.filter(j=>j.status==='Shortlisted'&&!j.submitted)
  const candidates=items.filter(j=>['Review','New'].includes(j.status)&&!j.submitted)
- $('progress').textContent=queued.length+' queued · '+queued.filter(j=>j.packet).length+' drafts'
+ $('progress').textContent=queued.length+' queued · '+queued.filter(j=>j.packet).length+' draft'+(queued.filter(j=>j.packet).length===1?'':'s')
  $('guidance').textContent=data.demo?'Sample profile active. Do not use sample documents to apply.':'Queue the filtered jobs, review each description, then submit on the employer website. Excluded and previously submitted roles stay out.'
  $('queue').textContent='Queue filtered ('+candidates.length+')'
  $('queue').onclick=()=>{if(candidates.length&&confirm('Queue '+candidates.length+' jobs for review? This will not submit applications.'))act('queue',{ids:candidates.map(j=>j.id)})}
  $('batch').onclick=()=>act('batch')
- $('openQueue').onclick=()=>{dueOnly=false;$('filter').value='Shortlisted';$('search').value='';selected=null;render()}
+ if($('reviewQueue').open)showRows()
  const active=items.find(j=>j.id===selected)||items[0];selected=active?.id
  $('count').textContent=items.length+' of '+data.jobs.length
  const list=$('list'),d=$('detail');list.replaceChildren();d.replaceChildren()
@@ -205,6 +253,14 @@ function render(){
   }
   const link=row.querySelector('a')
   if(link){link.textContent='Apply on employer site ↗';link.className='primary';buttons.append(link)}
+  const email=emailFor(j)
+  if(email){
+   if(link){link.textContent='Employer instructions ↗';link.className=''}
+   box.append(el('p','Apply by email to '+email[1]+'. Attach your reviewed résumé before sending.'))
+   const compose=el('a','Compose in Gmail ↗','primary')
+   compose.href='https://mail.google.com/mail/?'+new URLSearchParams({view:'cm',fs:'1',to:email[1],su:email[2]})
+   compose.target='_blank';compose.rel='noopener noreferrer';buttons.append(compose)
+  }
   const done=el('button','Record submission'),skip=el('button','Next job')
   done.onclick=()=>{if(confirm('Did you successfully submit '+j.title+' at '+j.company+'? This records a manual application in your daily report.'))act('status',{id:j.id,status:'Applied'})}
   skip.onclick=()=>{selected=items[(items.indexOf(j)+1)%items.length].id;render();$('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})}
