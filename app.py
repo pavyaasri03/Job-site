@@ -8,6 +8,17 @@ load_dotenv(ROOT/".env",encoding="utf-8-sig")
 import discovery,integrations,backup,digest
 from datetime import date
 
+import base64,hashlib,hmac
+CLOUD = bool(os.getenv("RAILWAY_PROJECT_ID") or os.getenv("PORT"))
+PORT = int(os.getenv("PORT","8000"))
+def authorized(header):
+    if not CLOUD: return True
+    if not header.startswith("Basic "): return False
+    try: user,token=base64.b64decode(header[6:],validate=True).split(b":",1)
+    except ValueError: return False
+    expected=os.getenv("CAREEROS_TOKEN_SHA256","0dd398add6e97e799cda38bb0cf6b3286cf6df13950c909f6b45a88395e88c0f")
+    return user==b"careeros" and hmac.compare_digest(hashlib.sha256(token).hexdigest(),expected)
+
 DB=PRIVATE/"jobs.sqlite"
 health="Automatic checks every 10 hours"
 alerts="Resend daily at 9 pm IST"
@@ -160,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self,data,kind="application/json",code=200):
         if not isinstance(data,bytes): data=json.dumps(data).encode()
         self.send_response(code)
+        if code==401: self.send_header("WWW-Authenticate",'Basic realm="CareerOS"')
         self.send_header("Content-Type",kind)
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Frame-Options","DENY")
@@ -170,9 +182,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
     def local(self):
+        if CLOUD: return authorized(self.headers.get("Authorization",""))
         return self.headers.get("Host") in ("localhost:8000","127.0.0.1:8000")
     def do_GET(self):
-        if not self.local(): return self.reply({},code=403)
+        if self.path=="/health": return self.reply({"status":"ok"})
+        if not self.local(): return self.reply({},code=401)
         u=urlsplit(self.path)
         q={k:v[0] for k,v in parse_qs(u.query).items()}
         if u.path=="/": return self.reply((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
@@ -199,7 +213,7 @@ Listing data follows:\n"""
             return self.reply(b'<a href="/">Google connected. Return to CareerOS</a>',"text/html")
         self.reply({},code=404)
     def do_POST(self):
-        if not self.local() or self.path!="/action" or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get_content_type()!="application/json":
+        if not self.local() or self.path!="/action" or self.headers.get("Origin")!=("https://" if CLOUD else "http://")+self.headers["Host"] or self.headers.get_content_type()!="application/json":
             return self.reply({},code=403)
         try:
             n=int(self.headers["Content-Length"])
@@ -210,8 +224,8 @@ Listing data follows:\n"""
 
 if __name__=="__main__":
     init()
-    server=ThreadingHTTPServer(("127.0.0.1",8000),Handler)
+    server=ThreadingHTTPServer(("0.0.0.0" if CLOUD else "127.0.0.1",PORT),Handler)
     threading.Thread(target=schedule,daemon=True).start()
-    print("CareerOS http://localhost:8000",flush=True)
+    print("CareerOS listening",PORT,flush=True)
     if os.getenv("CAREEROS_OPEN")=="1": webbrowser.open("http://localhost:8000")
     server.serve_forever()
