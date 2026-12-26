@@ -102,7 +102,7 @@ def schedule():
     while True:
         try:
             if not paused():
-                alerts=digest.tick(db)
+                alerts=digest.tick(db) if CLOUD or not (PRIVATE/"cloud-email-only").exists() else "Email managed on Railway"
                 with db() as c:
                     row=c.execute("select value from settings where key='next_refresh'").fetchone()
                     due=not row or time.time()>=float(row[0])
@@ -115,6 +115,21 @@ def schedule():
 
 def action(d):
     a=d["action"]
+    if a=="profile" and CLOUD:
+        allowed={"name","education","presentation_languages","role_line","institution","resume_evidence","contact"}
+        data=d["profile"]
+        if set(data)!=allowed or not all(isinstance(data[k],str) and data[k].strip() for k in ("name","role_line","institution","contact")):
+            raise ValueError()
+        if not all(isinstance(data[k],list) and all(isinstance(v,str) for v in data[k]) for k in ("education","presentation_languages")):
+            raise ValueError()
+        if not isinstance(data["resume_evidence"],dict) or set(data["resume_evidence"])!={f"E{i}" for i in range(1,7)} or not all(isinstance(v,str) for v in data["resume_evidence"].values()):
+            raise ValueError()
+        import tempfile
+        with tempfile.NamedTemporaryFile("w",dir=PRIVATE,delete=False,encoding="utf8") as f:
+            json.dump(data,f)
+        os.replace(f.name,PRIVATE/"profile.json")
+        PROFILE.update(data)
+        return "Profile loaded"
     if a=="watch":
         slug=d["slug"].strip()
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",slug) or d["board"] not in ("Greenhouse","Lever") or not d["company"].strip():

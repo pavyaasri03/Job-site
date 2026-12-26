@@ -64,7 +64,8 @@ def render(j):
         r.font.color.rgb=RGBColor.from_string("115E59")
     heading(p["name"],20)
     contact=PRIVATE/"contact.txt"
-    if contact.exists(): d.add_paragraph(contact.read_text(encoding="utf-8").strip())
+    if p.get("contact"): d.add_paragraph(p["contact"])
+    elif contact.exists(): d.add_paragraph(contact.read_text(encoding="utf-8").strip())
     d.add_paragraph("AI Full Stack Developer building education and marketing tools with Python, TypeScript and generative AI.")
     heading("Technical skills")
     skills=["Python","FastAPI","React","TypeScript","JavaScript","SQL","PostgreSQL","Docker","RAG","LLM orchestration","Gemini","Next.js","Node.js","Django","MongoDB","Moodle"]
