@@ -1,11 +1,11 @@
-import re,os,json,sqlite3,threading,time,webbrowser
+﻿import re,os,json,sqlite3,threading,time,webbrowser
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
 from dotenv import load_dotenv
 from engine import PROFILE,ROOT,PRIVATE,assess,render,analyze
 load_dotenv(ROOT/".env",encoding="utf-8-sig")
-import discovery,integrations,backup,digest
+import discovery,integrations,backup,digest,recent
 from datetime import date
 
 import base64,hashlib,hmac
@@ -20,8 +20,8 @@ def authorized(header):
     return user==b"careeros" and hmac.compare_digest(hashlib.sha256(token).hexdigest(),expected)
 
 DB=PRIVATE/"jobs.sqlite"
-health="Automatic checks every 10 hours"
-alerts="Resend daily at 9 pm IST"
+health="Automatic checks every 5 hours"
+alerts="New matches every 5 hours"
 lock=threading.Lock()
 @contextmanager
 def db():
@@ -44,29 +44,37 @@ def init():
         c.execute("create table if not exists settings(key text primary key,value text)")
         c.execute("create table if not exists history(job_id integer,status text,stamp text default current_timestamp,packet text,resume blob)")
         digest.init(c)
+        recent.init(c)
         for r in c.execute("select * from jobs where status in ('New','Excluded','Review')"):
             score,status,reason=assess(r)
             c.execute("update jobs set score=?,status=?,reason=? where id=?",(score,status,reason,r["id"]))
 
 def jobs():
     with db() as c:
-        return [dict(r) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup,exists(select 1 from history h where h.job_id=jobs.id and h.status in ('Applied','Interview','Offer','Rejected')) as submitted from jobs order by score desc,id desc")]
+        return [dict(r,identity=recent.key(r["url"])) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup,exists(select 1 from history h where h.job_id=jobs.id and h.status in ('Applied','Interview','Offer','Rejected')) as submitted from jobs order by score desc,id desc")]
 
-def insert(j):
+def insert(j, since=None):
+    posted=j.get("posted")
+    now=int(time.time())
     fields=["title","company","url","location","jd","source"]
     j={k:str(j.get(k) or "").strip() for k in fields}
     u=urlsplit(j["url"])
     if u.scheme not in ("http","https") or not u.hostname or not all(j[k] for k in fields[:3]): return False
-    j["url"]=u._replace(fragment="").geturl()
+    j["url"]=recent.canonical(j["url"])
     score,status,reason=assess(j)
     with db() as c:
-        old=c.execute("select * from jobs where url=?",(j["url"],)).fetchone()
+        c.execute("begin immediate")
+        identity=recent.key(j["url"])
+        old=c.execute("select * from jobs where url=? or id=(select job_id from new_alerts where identity=?)",(j["url"],identity)).fetchone()
         if old:
             if old["jd"]!=j["jd"] and old["status"] in ("New","Review","Shortlisted","Excluded"):
                 c.execute("update jobs set jd=?,status='Review',packet='',resume=null,score=?,reason=? where id=?",
                           (j["jd"],score,"Posting changed. "+reason,old["id"]))
             return False
-        c.execute("insert into jobs(title,company,url,location,jd,source,score,status,reason) values(?,?,?,?,?,?,?,?,?)",[*j.values(),score,status,reason])
+        cur=c.execute("insert into jobs(title,company,url,location,jd,source,score,status,reason) values(?,?,?,?,?,?,?,?,?)",[*j.values(),score,status,reason])
+        fresh=since is not None and (posted is None or since<=posted<=now+300)
+        state="waiting" if fresh and recent.eligible(j) else "baseline"
+        c.execute("insert into new_alerts values(?,?,?,?,?)",(identity,cur.lastrowid,now,posted,state))
     return True
 
 def watches():
@@ -84,14 +92,32 @@ def paused():
     with db() as c:
         return bool(c.execute("select 1 from settings where key='paused' and value='1'").fetchone())
 
-def refresh():
+def refresh(scheduled=False):
     global health,alerts
     if paused(): return
-    if not lock.acquire(False): return
+    if not lock.acquire(blocking=scheduled): return
     try:
+        if paused(): return
         health="Checking employer feeds..."
         rows,errors=discovery.discover(feeds())
-        for j in rows: insert(j)
+        with db() as c:
+            last=c.execute("select value from settings where key='last_scan'").fetchone()
+            previous={row[0] for row in c.execute("select identity from new_alerts")}
+        now=int(time.time())
+        since=max(int(last[0])-300,now-2*recent.PERIOD) if last else None
+        for j in rows:
+            if j["company"] in discovery.EXTRA.values() and j["source"]=="Greenhouse":
+                if recent.key(j["url"]) not in previous and (not j.get("posted") or j["posted"]<(since or now-recent.PERIOD)): continue
+                insert(j,since or now-recent.PERIOD)
+            else: insert(j,since)
+        if rows:
+            with db() as c:
+                c.execute("insert or replace into settings values('last_scan',?)",(str(now),))
+        if scheduled and (CLOUD or not (PRIVATE/"cloud-email-only").exists()):
+            if PROFILE["name"].startswith("DEMO") or not PROFILE.get("resume_bank"):
+                alerts="Waiting for verified profile"
+            else:
+                alerts=recent.deliver(db,{recent.key(j["url"]) for j in rows},paused)
         health=time.strftime("%H:%M")+" · "+str(len(rows))+" listings checked · "+str(len(errors))+" source errors"
         if errors: health+=" · "+str(errors[0])[:90]
     except Exception as e: health="Refresh failed: "+type(e).__name__
@@ -102,16 +128,17 @@ def schedule():
     while True:
         try:
             if not paused():
-                alerts=digest.tick(db) if CLOUD or not (PRIVATE/"cloud-email-only").exists() else "Email managed on Railway"
                 with db() as c:
-                    row=c.execute("select value from settings where key='next_refresh'").fetchone()
+                    row=c.execute("select value from settings where key='next_five'").fetchone()
                     due=not row or time.time()>=float(row[0])
                     if due:
-                        c.execute("insert or replace into settings values('next_refresh',?)",(str(time.time()+36000),))
-                if due: threading.Thread(target=refresh,daemon=True).start()
+                        c.execute("insert or replace into settings values('next_five',?)",(str(time.time()+recent.PERIOD),))
+                if due:
+                    refresh(scheduled=True)
+                    continue
         except Exception as error:
             alerts="Scheduler error: "+type(error).__name__
-        time.sleep(60)
+        time.sleep(30)
 
 def action(d):
     a=d["action"]
@@ -148,7 +175,7 @@ def action(d):
     if a=="pause":
         with db() as c:
             c.execute("insert into settings values('paused','1') on conflict(key) do update set value=case value when '1' then '0' else '1' end")
-        return "Monitoring paused" if paused() else "10-hour monitoring resumed"
+        return "Monitoring paused" if paused() else "5-hour monitoring resumed"
     if a=="refresh":
         if paused(): return "Resume monitoring before refreshing"
         threading.Thread(target=refresh,daemon=True).start()
@@ -233,7 +260,9 @@ class Handler(BaseHTTPRequestHandler):
         q={k:v[0] for k,v in parse_qs(u.query).items()}
         if u.path=="/": return self.reply((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
         if u.path=="/api":
-            return self.reply(dict(demo=PROFILE["name"].startswith("DEMO"),firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("Monitoring" if integrations.connected() and alerts.startswith("Email pending") else alerts),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
+            with db() as c:
+                due=c.execute("select value from settings where key='next_five'").fetchone()
+            return self.reply(dict(nextCheck=float(due[0]) if due else None,demo=PROFILE["name"].startswith("DEMO"),firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("New matches every 5 hours" if not PROFILE["name"].startswith("DEMO") and alerts=="Waiting for verified profile" else alerts),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
         if u.path=="/brief":
             with db() as c:
                 row=c.execute("select title,company,url,jd,status,reason from jobs where id=?",(q.get("id"),)).fetchone()
@@ -273,3 +302,4 @@ if __name__=="__main__":
     print("CareerOS listening",PORT,flush=True)
     if os.getenv("CAREEROS_OPEN")=="1": webbrowser.open("http://localhost:8000")
     server.serve_forever()
+

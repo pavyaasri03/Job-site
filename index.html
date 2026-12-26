@@ -90,7 +90,7 @@ aside,article{box-shadow:0 6px 16px #132f3605}
 <p class="muted" id="guidance"></p></section>
 <div class="bar"><h2>Opportunities <small id="count"></small></h2><div class="actions"><button id="due" aria-pressed="false">Follow-ups due</button><button id="pause">Pause automation</button><button class="primary" id="newjob">＋ Add a job</button></div></div>
 <div class="layout">
-<aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source">Newest imported</option></select></div></div><div id="list"></div></aside>
+<aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source">Recent</option></select></div></div><div id="list"></div></aside>
 <article id="detail"></article>
 </div></main>
 <dialog id="reviewQueue" aria-labelledby="reviewTitle">
@@ -141,10 +141,23 @@ async function load(){
  const count=data.jobs.filter(due).length
  $('due').textContent='Follow-ups due · '+count
  $('due').classList.toggle('active',count>0)
- $('health').textContent=[data.health,'Job checks every 10h',data.ai?'AI configured':'AI unavailable',data.alerts&&'Email alerts · '+data.alerts].filter(Boolean).join('   ·   ')
+ $('health').textContent=[data.health,'New job alerts every 5h',!data.paused&&data.nextCheck&&'Next check '+new Date(data.nextCheck*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST',data.ai?'AI configured':'AI unavailable',data.alerts&&'Email alerts · '+data.alerts].filter(Boolean).join('   ·   ')
  $('stats').replaceChildren()
  for(const s of ['Shortlisted','Applied','Interview','Offer']){
    const tile=el('div',s);tile.prepend(el('strong',data.jobs.filter(j=>j.status===s).length));$('stats').append(tile)
+ }
+ const requested=new URLSearchParams(location.search).get('job')
+ if(requested&&!window.openedAlert){
+  const match=data.jobs.find(j=>j.identity===requested)
+  if(match){
+   window.openedAlert=true;selected=match.id;f.value='';$('sort').value='source';$('search').value='';dueOnly=false
+   render();$('detail').scrollIntoView({block:'start'});return
+  }
+  if(!/Checking employer/.test(data.health)){
+   $('detail').replaceChildren(el('p','This listing is unavailable. Use the application link in your email.'))
+   window.openedAlert=true
+   return
+  }
  }
  render()
 }
@@ -262,7 +275,7 @@ function render(){
    compose.target='_blank';compose.rel='noopener noreferrer';buttons.append(compose)
   }
   const done=el('button','Record submission'),skip=el('button','Next job')
-  done.onclick=()=>{if(confirm('Did you successfully submit '+j.title+' at '+j.company+'? This records a manual application in your daily report.'))act('status',{id:j.id,status:'Applied'})}
+  done.onclick=()=>{if(confirm('Did you successfully submit '+j.title+' at '+j.company+'? This records a manual application.'))act('status',{id:j.id,status:'Applied'})}
   skip.onclick=()=>{selected=items[(items.indexOf(j)+1)%items.length].id;render();$('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})}
   buttons.append(done,skip);box.append(buttons);d.append(box)
  }

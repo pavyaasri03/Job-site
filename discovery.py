@@ -20,6 +20,10 @@ FEEDS = [
     ("Greenhouse", "Stripe", "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true"),
     ("Lever", "Meesho", "https://api.lever.co/v0/postings/meesho?mode=json"),
 ]
+EXTRA = {"gitlab":"GitLab","coinbase":"Coinbase","databricks":"Databricks","newrelic":"New Relic",
+         "okta":"Okta","zscaler":"Zscaler","rubrik":"Rubrik","elastic":"Elastic"}
+FEEDS.extend(("Greenhouse",name,f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
+             for slug,name in EXTRA.items())
 INDIA = re.compile(r"\b(India|Bengaluru|Bangalore|Chennai|Pune|Gurgaon|Gurugram|Mumbai|Hyderabad|Delhi|Noida|Kolkata|Kochi|Ahmedabad|Jaipur|Coimbatore|Indore|Chandigarh|Mysore|Kerala|Karnataka|Maharashtra|Telangana|Tamil Nadu)\b", re.I)
 
 
@@ -77,7 +81,8 @@ def normalize(row, source, company):
     parsed = urlsplit(url)
     if not (parsed.scheme == "https" and parsed.hostname and not parsed.username and title and company and jd):
         raise ValueError()
-    return dict(title=title, company=company, url=url, location=location, jd=jd, source=source)
+    from recent import canonical, published
+    return dict(title=title, company=company, url=canonical(url), location=location, jd=jd, source=source, posted=published(row))
 
 
 def read_feed(feed):
