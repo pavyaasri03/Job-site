@@ -40,73 +40,33 @@ def assess(j):
     if not relevant: flags.append("Outside priority titles")
     return max(1,score-score_penalty-15*len(flags)), "Review" if flags else "New", " · ".join(flags+["Keyword overlap: "+(", ".join(hits) or "none"),"Verify pay, employment type and eligibility"])
 
+import generator
+
+def contact_text():
+    return PROFILE.get("contact") or ((PRIVATE/"contact.txt").read_text(encoding="utf-8").strip() if (PRIVATE/"contact.txt").exists() else "")
+
 def render(j):
-    p=PROFILE
-    evidence=p["resume_evidence"]
+    content,text,plan=generator.generate(j,PROFILE,contact_text())
     wanted=terms(j["title"]+" "+j["jd"])
-    def rank(k):
-        return len(wanted & terms(evidence[k])) + (3 if k=="E1" and wanted & {"education","teaching","training"} else 0)
-    work=sorted(["E1","E2","E3"],key=rank,reverse=True)
-    order=j.get("order")
-    if isinstance(order,list) and sorted(order)==sorted(work): work=order
-    project=max(["E5","E6"],key=rank)
-    d=Document()
-    s=d.sections[0]
-    s.top_margin=s.bottom_margin=Inches(.65)
-    s.left_margin=s.right_margin=Inches(.8)
-    normal=d.styles["Normal"]
-    normal.font.name="Calibri"
-    normal.font.size=Pt(11)
-    normal.paragraph_format.space_after=Pt(6)
-    def heading(title,size=12):
-        r=d.add_paragraph().add_run(title)
-        r.bold=True
-        r.font.size=Pt(size)
-        r.font.color.rgb=RGBColor.from_string("115E59")
-    heading(p["name"],20)
-    contact=p.get("contact") or ((PRIVATE/"contact.txt").read_text(encoding="utf-8").strip() if (PRIVATE/"contact.txt").exists() else "")
-    resume_links.add_contact(d,contact)
-    d.add_paragraph("AI Full Stack Developer building education and marketing tools with Python, TypeScript and generative AI.")
-    heading("Technical skills")
-    skills=["Python","FastAPI","React","TypeScript","JavaScript","SQL","PostgreSQL","Docker","RAG","LLM orchestration","Gemini","Next.js","Node.js","Django","MongoDB","Moodle"]
-    d.add_paragraph(", ".join(sorted(skills,key=lambda x: not bool(terms(x)&wanted))[:12]))
-    heading("Experience")
-    d.add_paragraph(p.get("role_line","Example position"))
-    for k in work: d.add_paragraph(evidence[k],style="List Bullet")
-    heading("Selected project")
-    d.add_paragraph(evidence[project])
-    heading("Leadership")
-    d.add_paragraph(evidence["E4"])
-    heading("Education")
-    d.add_paragraph(p.get("institution","Example institution")+"\n"+" | ".join(p["education"]))
-    d.add_paragraph("Languages: "+", ".join(p["presentation_languages"]))
-    stream=io.BytesIO()
-    d.save(stream)
-    content=stream.getvalue()
-    resume_links.verify(content,contact)
-    text="\n".join(x.text for x in Document(io.BytesIO(content)).paragraphs)
     missing=sorted(wanted-terms(text))
-    checks=[evidence[k] in text for k in work+[project,"E4"]]
-    audit="Hold for manual review" if not all(checks) or "@" not in text else "Export text recovered. Verify mandatory requirements manually."
-    packet=f"""PRIVATE REVIEW · UNSENT
+    ledger="\n".join(k+" - "+s for k,s in plan["work"])
+    gap=assess(j)[2]
+    packet=f"""PRIVATE REVIEW - UNSENT
 {j['title']} at {j['company']}
-{j['reason']}
-
-DOCX CHECK
-{audit}
-Tracked terms present: {len(wanted)-len(missing)} of {len(wanted)}. This is keyword coverage only.
+{gap}
+Focus: {plan['track']}
+Tracked terms present: {len(wanted)-len(missing)} of {len(wanted)}. Keyword coverage only.
 Missing terms: {', '.join(missing) or 'none detected'}
-Evidence order: {', '.join(work+[project,'E4'])}
+DOCX evidence and three profile link destinations checked.
+Confirm required experience, notice, fixed pay and application status.
 
-INTERVIEW PRACTICE
-Explain the decisions behind this example and one limitation:
-{evidence[work[0]]}
-
-Before applying: verify the source and deadline, 30-day notice, fixed pay, first payroll date and weekend expectations. Check prior submissions.
+EVIDENCE
+Order: {', '.join(k for k,_ in plan['work'])}
+{ledger}
 
 RESUME TEXT
 {text}"""
-    return content, packet
+    return content,packet
 
 def analyze(j):
     # Only public posting data goes to the free API. No profile or local documents.

@@ -50,3 +50,23 @@ E7 records a volunteer workshop on API authentication for 14 students and a prac
 - Follow-up — “Did participants encounter authentication errors? Which error did you help diagnose, and how did you verify the fix?”
 
 If later evidence confirms a solved error, add that specific troubleshooting example. Keep the student audience intact.
+## Runtime formatting and editorial policy
+
+Use the Jake's Resume section hierarchy in native Word. Center the name, contact line and three labeled profile links. Use compact ruled small-cap headings, real list paragraphs and tab stops for dates. Keep the target role separate from the actual job title. Select the strongest verified bullet variant per responsibility, with two relevant projects and a private record of the selection. Never publish internal annotations or model suggestions. Retain the distinction between team leadership training and employment. If a posting demands more experience, flag it privately. Check each exported relationship against the original contact details.
+
+The generator reads the following policy at runtime. The priority terms describe work, not claims of experience.
+
+```json
+{
+  "font": "Times New Roman", "body": 11, "heading": 14, "name": 25, "margin": 0.55,
+  "tracks": {
+    "database": ["mongodb","relational","schema","migration","database","data model","indexing","persistence","sql","transaction","backend"],
+    "genai": ["genai","generative ai","llm","rag","python","embedding","machine learning","model evaluation","prompt","chunking","vector","ai engineer"],
+    "teaching": ["teacher","trainer","instructor","faculty","curriculum","lesson","classroom","teaching","education","course","tutorial"],
+    "strategy": ["growth","market research","marketing","strategy","founder","analytics","seo","partnership","business development"],
+    "web": ["react","typescript","next.js","javascript","web application","frontend","full stack","api","node.js"]
+  },
+  "projects": {"database":["vote","rag"],"genai":["rag","vote"],"teaching":["lms","rag"],"strategy":["lms","rag"],"web":["rag","vote"]},
+  "blocked":["no revenue claim","no evidence","needs verification","unverified","private ledger","pending evidence","TODO","no metric","do not claim"]
+}
+```

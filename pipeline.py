@@ -76,15 +76,8 @@ def run(j):
         summary = "Gemini suggestions from limited tags. Verify against full JD.\n" + "\n".join(
             k.capitalize() + ": " + " ".join(plan[k].split()) for k in FIELDS)
     doc, packet = engine.render(job)
-    evidence = engine.PROFILE["resume_evidence"]
-    paragraphs = Document(io.BytesIO(doc)).paragraphs
-    bullets = [p.text for p in paragraphs if p.style.name == "List Bullet"]
-    expected = [evidence[k] for k in job.get("order", IDS)]
-    if sorted(bullets) != sorted(expected) or ("order" in job and bullets != expected):
-        raise ValueError("Exported work evidence mismatch. Regenerate before review.")
-    text = [p.text for p in paragraphs]
-    if evidence["E4"] not in text or not any(evidence[k] in text for k in ("E5","E6")):
-        raise ValueError("Missing project or leadership evidence.")
+    plan_check=engine.generator.select(job,engine.PROFILE)
+    engine.generator.audit(doc,plan_check,engine.contact_text())
     _, category, flags = engine.assess(j)
     header = ("HOLD FOR HUMAN REVIEW | UNSENT\n" + category + " - " + flags +
               "\nLocal DOCX check: work bullets, project and leadership recovered. "

@@ -118,7 +118,10 @@ def action(d):
     if a=="profile" and CLOUD:
         allowed={"name","education","presentation_languages","role_line","institution","resume_evidence","contact"}
         data=d["profile"]
-        if set(data)!=allowed or not all(isinstance(data[k],str) and data[k].strip() for k in ("name","role_line","institution","contact")):
+        if "resume_bank" in data:
+            import generator
+            generator.generate({"title":"AI Engineer","company":"Validation","jd":""}, data,data["contact"])
+        if set(data)-{"resume_bank"}!=allowed or not all(isinstance(data[k],str) and data[k].strip() for k in ("name","role_line","institution","contact")):
             raise ValueError()
         if not all(isinstance(data[k],list) and all(isinstance(v,str) for v in data[k]) for k in ("education","presentation_languages")):
             raise ValueError()
@@ -207,7 +210,7 @@ def action(d):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
-    def reply(self,data,kind="application/json",code=200):
+    def reply(self,data,kind="application/json",code=200,filename="Resume.docx"):
         if not isinstance(data,bytes): data=json.dumps(data).encode()
         self.send_response(code)
         if code==401: self.send_header("WWW-Authenticate",'Basic realm="CareerOS"')
@@ -216,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options","DENY")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        if "wordprocessingml" in kind: self.send_header("Content-Disposition","attachment; filename=Resume.docx")
+        if "wordprocessingml" in kind: self.send_header("Content-Disposition",f"attachment; filename={filename}")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -244,8 +247,10 @@ Listing data follows:\n"""
                 return self.reply((brief+json.dumps(dict(row),ensure_ascii=False)).encode(),"text/plain; charset=utf-8")
         if u.path=="/resume":
             with db() as c:
-                row=c.execute("select resume from jobs where id=?",(q.get("id"),)).fetchone()
-                if row and row[0]: return self.reply(row[0],"application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                row=c.execute("select resume,company,title from jobs where id=?",(q.get("id"),)).fetchone()
+                if row and row[0]:
+                    label=re.sub("[^A-Za-z0-9]+","-",f"{PROFILE['name']}-{row[1]}-{row[2]}")[:110].strip("-")
+                    return self.reply(row[0],"application/vnd.openxmlformats-officedocument.wordprocessingml.document",filename=label+".docx")
         if u.path=="/auth/google/callback":
             try: integrations.callback(q)
             except Exception: return self.reply({"message":"Google authorization failed. Check settings."},code=400)
