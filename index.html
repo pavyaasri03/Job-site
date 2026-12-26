@@ -84,6 +84,10 @@ aside,article{box-shadow:0 6px 16px #132f3605}
 <details style="margin:16px 0"><summary>Startup watchlist</summary>
 <p class="muted">Track an employer via its public job board. For jobs.lever.co/cred use cred. Funding alone does not confirm hiring.</p>
 <form id="watch" class="actions"><input required name="company" placeholder="Company"><select name="board" aria-label="Board"><option>Greenhouse</option><option>Lever</option></select><input required pattern="[a-zA-Z0-9_\-]+" name="slug" placeholder="Board identifier"><input name="signal" placeholder="Hiring signal or source"><button>Watch company</button></form><div id="companies"></div></details>
+<section id="desk" class="reminder" style="padding:18px;background:white;margin:14px 0;border:1px solid var(--line);border-radius:14px">
+<div class="bar" style="padding:0"><div><div class="eyebrow">Application queue</div><h2 id="progress">Loading…</h2></div>
+<div class="actions"><button id="queue">Queue filtered jobs</button><button id="batch">Prepare next 5</button><button id="openQueue" class="primary">Review queue</button></div></div>
+<p class="muted" id="guidance"></p></section>
 <div class="bar"><h2>Opportunities <small id="count"></small></h2><div class="actions"><button id="due" aria-pressed="false">Follow-ups due</button><button id="pause">Pause automation</button><button class="primary" id="newjob">＋ Add a job</button></div></div>
 <div class="layout">
 <aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source">Newest imported</option></select></div></div><div id="list"></div></aside>
@@ -150,6 +154,7 @@ async function act(action,fields={}){
   if(result.redirect&&action==='google'&&new URL(result.redirect).origin==='https://accounts.google.com'){location.assign(result.redirect);return}
   if(action==='add'){$('modal').close();$('entry').reset();$('search').value='';$('filter').value='';dueOnly=false}
   if(action==='notes')$('reminders').close()
+  if(action==='queue'){dueOnly=false;$('filter').value='Shortlisted';$('search').value=''}
   toast(result.message||'Updated');await load();if(action==='refresh')setTimeout(()=>load().catch(()=>{}),2500)
  }catch(e){if($('modal').open)$('error').textContent=e.message;if($('reminders').open)$('memoError').textContent=e.message;toast(e.message)}
  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
@@ -160,6 +165,14 @@ function render(){
  const items=data.jobs.filter(j=>(!dueOnly||due(j))&&(!s||j.status===s)&&[j.title,j.company,j.location,j.jd,j.source,j.notes].join(' ').toLowerCase().includes(q))
  if($('sort').value==='score')items.sort((a,b)=>b.score-a.score);else items.sort((a,b)=>b.id-a.id)
  if(dueOnly)items.sort((a,b)=>a.followup.localeCompare(b.followup))
+ const queued=data.jobs.filter(j=>j.status==='Shortlisted'&&!j.submitted)
+ const candidates=items.filter(j=>['Review','New'].includes(j.status)&&!j.submitted)
+ $('progress').textContent=queued.length+' queued · '+queued.filter(j=>j.packet).length+' drafts'
+ $('guidance').textContent=data.demo?'Sample profile active. Do not use sample documents to apply.':'Queue the filtered jobs, review each description, then submit on the employer website. Excluded and previously submitted roles stay out.'
+ $('queue').textContent='Queue filtered ('+candidates.length+')'
+ $('queue').onclick=()=>{if(candidates.length&&confirm('Queue '+candidates.length+' jobs for review? This will not submit applications.'))act('queue',{ids:candidates.map(j=>j.id)})}
+ $('batch').onclick=()=>act('batch')
+ $('openQueue').onclick=()=>{dueOnly=false;$('filter').value='Shortlisted';$('search').value='';selected=null;render()}
  const active=items.find(j=>j.id===selected)||items[0];selected=active?.id
  $('count').textContent=items.length+' of '+data.jobs.length
  const list=$('list'),d=$('detail');list.replaceChildren();d.replaceChildren()
@@ -175,10 +188,28 @@ function render(){
  d.append(el('div',[j.source,j.status].filter(Boolean).join(' / '),'eyebrow'),el('h2',j.title),el('p',[j.company,j.location].filter(Boolean).join(' · '),'muted'))
  const note=el('div','','note');note.append(el('strong','Keyword priority · '+(j.score??'Pending')),el('p',j.reason||'No assessment available.'));d.append(note)
  const row=el('div','','actions'),status=el('select');status.setAttribute('aria-label','Change job stage')
- status.add(new Option('Move to…',''));choices(status,stages)
+ status.add(new Option('Move to…',''));choices(status,stages.filter(x=>x!=='Applied'&&x!=='Shortlisted'))
  status.onchange=()=>{if(status.value)act('status',{id:j.id,status:status.value});status.value=''}
  row.append(status)
  if(/^https?:\/\//i.test(j.url)){const a=el('a','View posting ↗');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';row.append(a)}
+ if(!j.submitted && ['Review','New','Shortlisted'].includes(j.status)){
+  const box=el('section','','note'),buttons=el('div','','actions')
+  box.append(el('strong','Apply at '+j.company),el('p','Verify the opening, pay, duties and notice period. Only record a submission after the employer confirms it.'))
+  if(j.status!=='Shortlisted'){
+   const add=el('button','Queue this job');add.onclick=()=>act('queue',{ids:[j.id]});buttons.append(add)
+  }
+  if(j.packet&&!data.demo){
+   const download=el('a','Download résumé');download.href='/resume?id='+j.id;buttons.append(download)
+  }else if(!data.demo){
+   const make=el('button','Prepare résumé');make.onclick=()=>act('prepare',{id:j.id});buttons.append(make)
+  }
+  const link=row.querySelector('a')
+  if(link){link.textContent='Apply on employer site ↗';link.className='primary';buttons.append(link)}
+  const done=el('button','Record submission'),skip=el('button','Next job')
+  done.onclick=()=>{if(confirm('Did you successfully submit '+j.title+' at '+j.company+'? This records a manual application in your daily report.'))act('status',{id:j.id,status:'Applied'})}
+  skip.onclick=()=>{selected=items[(items.indexOf(j)+1)%items.length].id;render();$('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})}
+  buttons.append(done,skip);box.append(buttons);d.append(box)
+ }
  const print=el('button','Print review');print.onclick=()=>window.print();row.append(print)
  const memo=el('section','','reminder'),head=el('div','','row'),edit=el('button',j.notes||j.followup?'Edit notes':'Add notes')
  edit.onclick=()=>{
@@ -188,15 +219,15 @@ function render(){
  head.append(el('b',j.followup?(due(j)?'Follow-up due · ':'Follow up · ')+j.followup:'Notes & follow-up'),edit);memo.append(head)
  if(j.notes)memo.append(el('p',j.notes,'copy'))
  d.append(row,el('p',j.url,'print-only'),memo)
- if(data.ai){
+ if(data.ai&&!data.demo&&!j.submitted&&j.status!=='Excluded'){
   const review=el('section','','reviewAI'),pipeline=el('button','Run AI review','primary')
   pipeline.onclick=()=>act('pipeline',{id:j.id})
   review.append(el('small','Only the public job description and anonymized skill tags go to Gemini. Check that the posting contains no private details.'),pipeline);d.append(review)
  }
  d.append(el('h3','Application packet'))
- if(data.ai){const analyze=el('button','Analyze public JD with Gemini');analyze.onclick=()=>act('analyze',{id:j.id});row.append(analyze)}
+ if(data.ai&&!data.demo&&!j.submitted&&j.status!=='Excluded'){const analyze=el('button','Analyze public JD with Gemini');analyze.onclick=()=>act('analyze',{id:j.id});row.append(analyze)}
  const controls=el('div','','actions'),prepare=el('button',j.packet?'Prepare again':'Prepare locally','primary')
- prepare.onclick=()=>act('prepare',{id:j.id});controls.append(prepare);
+ prepare.onclick=()=>act('prepare',{id:j.id});if(!data.demo&&!j.submitted&&j.status!=='Excluded')controls.append(prepare);
  const brief=el('a','Agent brief');brief.href='/brief?id='+j.id;brief.download='Review-'+j.id+'.txt';brief.title='Download instructions for a four-skill Codex review';controls.append(brief);d.append(controls)
  if(j.packet){
   const save=el('button','Download .txt');save.onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([j.packet],{type:'text/plain;charset=utf-8'}));a.download='CareerOS-'+j.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}

@@ -50,7 +50,7 @@ def init():
 
 def jobs():
     with db() as c:
-        return [dict(r) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup from jobs order by score desc,id desc")]
+        return [dict(r) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup,exists(select 1 from history h where h.job_id=jobs.id and h.status in ('Applied','Interview','Offer','Rejected')) as submitted from jobs order by score desc,id desc")]
 
 def insert(j):
     fields=["title","company","url","location","jd","source"]
@@ -129,6 +129,8 @@ def action(d):
             json.dump(data,f)
         os.replace(f.name,PRIVATE/"profile.json")
         PROFILE.update(data)
+        with db() as c:
+            c.execute("update jobs set packet='',resume=null where status in ('Review','New','Shortlisted')")
         return "Profile loaded"
     if a=="watch":
         slug=d["slug"].strip()
@@ -157,6 +159,24 @@ def action(d):
         return f"Verified private Supabase snapshot of {backup.snapshot(jobs())} listings"
     if a=="add":
         return "Saved" if insert(dict(d,source="Manual")) else "Duplicate or invalid role. Check title, company and URL."
+    if a=="queue":
+        ids=d["ids"]
+        if not isinstance(ids,list) or len(ids)>5000 or any(type(n)!=int for n in ids): raise ValueError()
+        with db() as c:
+            c.execute("begin immediate")
+            count=0
+            for i in set(ids):
+                job=c.execute("select * from jobs where id=? and status in ('New','Review') and not exists(select 1 from history where job_id=? and status in ('Applied','Interview','Rejected','Offer'))",(i,i)).fetchone()
+                if job and assess(job)[1]!="Excluded":
+                    c.execute("update jobs set status='Shortlisted' where id=?",(i,))
+                    count+=1
+        return f"{count} queued for review. Nothing submitted."
+    if a=="batch":
+        if PROFILE["name"].startswith("DEMO"): return "Load your personal profile first"
+        with db() as c:
+            ids=c.execute("select id from jobs where status='Shortlisted' and length(jd)>=200 and packet='' order by score desc limit 5").fetchall()
+        count=sum(action({"action":"prepare","id":r[0]})=="Draft ready for review" for r in ids)
+        return f"{count} drafts prepared. Check the employer requirements before applying."
     i=int(d["id"])
     with db() as c:
         j=dict(c.execute("select * from jobs where id=?",(i,)).fetchone())
@@ -165,6 +185,10 @@ def action(d):
             if follow: date.fromisoformat(follow)
             c.execute("update jobs set notes=?,followup=? where id=?",(d.get("notes","")[:10000],follow,i))
             return "Notes saved"
+        if a=="status": c.execute("begin immediate")
+        previous=c.execute("select 1 from history where job_id=? and status in ('Applied','Interview','Offer','Rejected')",(i,)).fetchone()
+        if a=="status" and d["status"]=="Applied" and previous: return "Already recorded"
+        if a=="status" and d["status"]=="Shortlisted" and (previous or assess(j)[1]=="Excluded"): return "Excluded or previously submitted"
         if a=="status" and d["status"] in ("Shortlisted","Applied","Interview","Offer","Rejected","Archived"):
             c.execute("insert into history(job_id,status,packet,resume) values(?,?,?,?)",(i,d["status"],j["packet"],j["resume"]))
             c.execute("update jobs set status=? where id=?",(d["status"],i))
@@ -172,7 +196,7 @@ def action(d):
         if a not in ("prepare","analyze","pipeline"): return "Unknown action"
         if j["status"]=="Excluded" or assess(j)[1]=="Excluded": return "Excluded by your preferences"
         if len(j["jd"])<200: return "Full description needed (at least 200 characters)"
-        if j["status"] in ("Applied","Interview","Offer","Rejected"): return "Preserving submitted version"
+        if previous or j["status"] in ("Applied","Interview","Offer","Rejected"): return "Preserving submitted version"
         if a=="pipeline":
             from pipeline import run
             doc,packet=run(j)
@@ -206,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
         q={k:v[0] for k,v in parse_qs(u.query).items()}
         if u.path=="/": return self.reply((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
         if u.path=="/api":
-            return self.reply(dict(firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("Monitoring" if integrations.connected() and alerts.startswith("Email pending") else alerts),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
+            return self.reply(dict(demo=PROFILE["name"].startswith("DEMO"),firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("Monitoring" if integrations.connected() and alerts.startswith("Email pending") else alerts),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
         if u.path=="/brief":
             with db() as c:
                 row=c.execute("select title,company,url,jd,status,reason from jobs where id=?",(q.get("id"),)).fetchone()

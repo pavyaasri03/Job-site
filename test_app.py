@@ -42,3 +42,17 @@ class Workflow(unittest.TestCase):
             self.assertEqual(app.jobs()[0]["status"],"Excluded")
             app.action(dict(action="notes",id=1,notes="Verify",followup="2027-01-02"))
             self.assertEqual(app.jobs()[0]["notes"],"Verify")
+
+    def test_queue(self):
+        with tempfile.TemporaryDirectory() as temp,patch.object(app,"DB",Path(temp)/"test.db"),patch.dict(app.PROFILE,name="Example"):
+            app.init()
+            for i in range(8):
+                app.insert(dict(title="AI Trainer" if i<7 else "Sales",company="Example",url=f"https://example.org/{i}",jd="Teach Python AI courses. "*12))
+            queue=dict(action="queue",ids=list(range(1,9)))
+            self.assertTrue(app.action(queue).startswith("7 queued"))
+            self.assertTrue(app.action(dict(action="batch")).startswith("5 drafts"))
+            self.assertFalse(any(j["submitted"] for j in app.jobs()))
+            self.assertEqual(sum(bool(j["packet"]) for j in app.jobs()),5)
+            app.action(dict(action="status",id=1,status="Applied"))
+            self.assertEqual(app.action(dict(action="status",id=1,status="Applied")),"Already recorded")
+            self.assertTrue(app.action(queue).startswith("0 queued"))
