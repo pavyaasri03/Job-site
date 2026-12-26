@@ -7,7 +7,7 @@ import pipeline as p
 
 JOB = dict(title="Python trainer", jd="Required Python. Contact SECRET@example.org",
            company="Private company", reason="sample")
-PROFILE = dict(name="PrivateCandidate", resume_evidence={f"E{i}": f"Python illustration {i}" for i in range(1,7)},
+PROFILE = dict(contact="example@example.org | https://portfolio.example.org | https://github.com/example | https://www.linkedin.com/in/example",name="PrivateCandidate", resume_evidence={f"E{i}": f"Python illustration {i}" for i in range(1,7)},
                education=["Degree"], presentation_languages=["English"])
 
 

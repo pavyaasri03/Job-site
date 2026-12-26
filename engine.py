@@ -1,3 +1,4 @@
+import resume_links
 import json, re, os, urllib.request, io
 from pathlib import Path
 from docx import Document
@@ -63,9 +64,8 @@ def render(j):
         r.font.size=Pt(size)
         r.font.color.rgb=RGBColor.from_string("115E59")
     heading(p["name"],20)
-    contact=PRIVATE/"contact.txt"
-    if p.get("contact"): d.add_paragraph(p["contact"])
-    elif contact.exists(): d.add_paragraph(contact.read_text(encoding="utf-8").strip())
+    contact=p.get("contact") or ((PRIVATE/"contact.txt").read_text(encoding="utf-8").strip() if (PRIVATE/"contact.txt").exists() else "")
+    resume_links.add_contact(d,contact)
     d.add_paragraph("AI Full Stack Developer building education and marketing tools with Python, TypeScript and generative AI.")
     heading("Technical skills")
     skills=["Python","FastAPI","React","TypeScript","JavaScript","SQL","PostgreSQL","Docker","RAG","LLM orchestration","Gemini","Next.js","Node.js","Django","MongoDB","Moodle"]
@@ -83,6 +83,7 @@ def render(j):
     stream=io.BytesIO()
     d.save(stream)
     content=stream.getvalue()
+    resume_links.verify(content,contact)
     text="\n".join(x.text for x in Document(io.BytesIO(content)).paragraphs)
     missing=sorted(wanted-terms(text))
     checks=[evidence[k] in text for k in work+[project,"E4"]]

@@ -4,6 +4,8 @@ from unittest.mock import patch
 import app
 from docx import Document
 
+import engine
+@patch.dict(engine.PROFILE,contact="example@example.org | https://portfolio.example.org | https://github.com/example | https://www.linkedin.com/in/example")
 class Workflow(unittest.TestCase):
     def test_packet(self):
         with tempfile.TemporaryDirectory() as temp,patch.object(app,"DB",Path(temp)/"test.db"):
