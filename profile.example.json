@@ -1,0 +1,32 @@
+{
+  "name": "DEMO - replace before use",
+  "education": [
+    "Example degree"
+  ],
+  "presentation_languages": [
+    "English"
+  ],
+  "experience_months": 0,
+  "notice_days": 30,
+  "allowed": [
+    "regular",
+    "permanent",
+    "internship"
+  ],
+  "excluded_duties": [
+    "sales",
+    "calling",
+    "support",
+    "operations"
+  ],
+  "role_line": "Example role and dates",
+  "institution": "Example institution",
+  "resume_evidence": {
+    "E1": "Example only - replace evidence 1",
+    "E2": "Example only - replace evidence 2",
+    "E3": "Example only - replace evidence 3",
+    "E4": "Example only - replace evidence 4",
+    "E5": "Example only - replace evidence 5",
+    "E6": "Example only - replace evidence 6"
+  }
+}

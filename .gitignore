@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+private/
+client_secret*.json
+token.json

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Application Coach"
+  short_description: "Review applications and plan recruiter follow-ups"
+  default_prompt: "Use $application-coach to prepare a private application review and next action."
