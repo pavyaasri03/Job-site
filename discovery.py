@@ -9,22 +9,23 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
-FEEDS = [
-    ("Greenhouse", "Instawork", "https://boards-api.greenhouse.io/v1/boards/instawork/jobs?content=true"),
-    ("Greenhouse", "Twilio", "https://boards-api.greenhouse.io/v1/boards/twilio/jobs?content=true"),
-    ("Greenhouse", "Groww", "https://boards-api.greenhouse.io/v1/boards/groww/jobs?content=true"),
-    ("Lever", "CRED", "https://api.lever.co/v0/postings/cred?mode=json"),
-    ("Greenhouse","HackerRank","https://boards-api.greenhouse.io/v1/boards/hackerrank/jobs?content=true"),
-    ("Greenhouse","Duolingo","https://boards-api.greenhouse.io/v1/boards/duolingo/jobs?content=true"),
-    ("Greenhouse", "MongoDB", "https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true"),
-    ("Greenhouse", "Stripe", "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true"),
-    ("Lever", "Meesho", "https://api.lever.co/v0/postings/meesho?mode=json"),
-]
-EXTRA = {"gitlab":"GitLab","coinbase":"Coinbase","databricks":"Databricks","newrelic":"New Relic",
-         "okta":"Okta","zscaler":"Zscaler","rubrik":"Rubrik","elastic":"Elastic"}
-FEEDS.extend(("Greenhouse",name,f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
-             for slug,name in EXTRA.items())
-INDIA = re.compile(r"\b(India|Bengaluru|Bangalore|Chennai|Pune|Gurgaon|Gurugram|Mumbai|Hyderabad|Delhi|Noida|Kolkata|Kochi|Ahmedabad|Jaipur|Coimbatore|Indore|Chandigarh|Mysore|Kerala|Karnataka|Maharashtra|Telangana|Tamil Nadu)\b", re.I)
+import gzip
+import time
+import connectors
+
+FEEDS = list(connectors.feeds())
+EXTRA = {slug:name for slug,name in connectors.REGISTRY["Greenhouse"].items() if slug not in connectors.ORIGINAL}
+INDIA = re.compile(r"\b(India|Bengaluru|Bangalore|Chennai|Pune|Gurgaon|Gurugram|Mumbai|Hyderabad|Delhi|Noida|Kolkata|Kochi|Ahmedabad|Jaipur|Coimbatore|Indore|Chandigarh|Mysore|Kerala|Karnataka|Maharashtra|Telangana|Tamil Nadu|Bhubaneswar|Lucknow|Nagpur|Visakhapatnam|Vijayawada|Madurai|Thiruvananthapuram|Trivandrum|Kozhikode|Vadodara|Surat|Mohali|Gujarat|Rajasthan|Uttar Pradesh|Mangaluru|Mangalore|Tirupati|Andhra Pradesh)\b", re.I)
+
+
+def location_allowed(location):
+    """Remote without explicit India or global scope is insufficient."""
+    text = str(location or "").strip()
+    if re.search(r"\b(?:except|excluding|outside|not in)\s+India\b",text,re.I):
+        return False
+    return bool(INDIA.search(text) or re.fullmatch(
+        r"(?:remote[\s:,(\-]*)?(?:worldwide|anywhere in the world|global|anywhere)(?:[\s,)\-]*remote)?\)?",
+        text, re.I))
 
 
 class Text(HTMLParser):
@@ -49,14 +50,36 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def fetch(url, token):
-    headers = {"Accept": "application/json"}
+    if token and (urlsplit(url).netloc!="api.apify.com" or urlsplit(url).scheme!="https"):
+        raise ValueError("Invalid dataset host")
+    headers = {"Accept": "application/json","Accept-Encoding":"gzip","User-Agent":"CareerOS Job Alerts"}
+    if url==connectors.WWR:
+        headers["Accept"]="application/rss+xml"
+    if urlsplit(url).hostname.endswith(".teamtailor.com"):
+        headers["Accept"]="text/html"
     if token:
         headers["Authorization"] = "Bearer " + token
     with build_opener(NoRedirect()).open(Request(url, headers=headers), timeout=12) as response:
-        return json.loads(response.read(32 * 1024 * 1024))
+        stream = gzip.GzipFile(fileobj=response) if response.headers.get("Content-Encoding")=="gzip" else response
+        raw=stream.read(32*1024*1024+1)
+        if len(raw)>32*1024*1024:
+            raise ValueError("Oversize feed")
+        if url==connectors.WWR:
+            return connectors.rss(raw)
+        if headers["Accept"]=="text/html":
+            return connectors.jsonld(raw)
+        return json.loads(raw)
 
 
 def normalize(row, source, company):
+    from recent import timestamp
+    if not isinstance(row,dict):
+        raise ValueError("Invalid listing")
+    row=connectors.normalize_fields(row,source)
+    if row is None:
+        return None
+    if row.get("validThrough") and (timestamp(row["validThrough"]) or 0)<=time.time():
+        return None
     location = row.get("location") or row.get("jobLocation") or ""
     if source == "Lever":
         categories = row.get("categories") or {}
@@ -73,7 +96,7 @@ def normalize(row, source, company):
     if isinstance(location, list):
         location = ", ".join(map(str, location))
     location = clean(location)
-    if source != "Apify" and not INDIA.search(location):
+    if source != "Apify" and not location_allowed(location):
         return None
     url = row.get("absolute_url") or row.get("hostedUrl") or row.get("jobUrl") or row.get("url") or row.get("link")
     title = clean(row.get("title") or row.get("text") or row.get("jobTitle"))
@@ -82,7 +105,15 @@ def normalize(row, source, company):
     if not (parsed.scheme == "https" and parsed.hostname and not parsed.username and title and company and jd):
         raise ValueError()
     from recent import canonical, published
-    return dict(title=title, company=company, url=canonical(url), location=location, jd=jd, source=source, posted=published(row))
+    if source=="Greenhouse":
+        posted=timestamp(row.get("first_published"))
+    elif source=="Lever":
+        posted=timestamp(row.get("createdAt"))
+    elif source=="Apify":
+        posted=published({k:v for k,v in row.items() if k!="createdAt"})
+    else:
+        posted=timestamp(row.get("datePosted"))
+    return dict(title=title, company=company, url=canonical(url), location=location, jd=jd, source=source, posted=posted)
 
 
 def read_feed(feed):
@@ -90,7 +121,7 @@ def read_feed(feed):
     label = f"{source} {company}".strip()
     try:
         data = fetch(url, token)
-        rows = data["jobs"] if source == "Greenhouse" else data
+        rows = connectors.board_rows(source,data,url,fetch)
         if not isinstance(rows, list):
             raise ValueError()
     except HTTPError as error:
@@ -100,10 +131,25 @@ def read_feed(feed):
     jobs, skipped = [], 0
     for row in rows:
         try:
+            if source=="SmartRecruiters":
+                row=connectors.smart_details(row,url,fetch)
+                if not row:
+                    continue
+            if source=="Greenhouse" and not row.get("content"):
+                from recent import fresh,timestamp
+                if not fresh(timestamp(row.get("first_published"))) or not location_allowed(str(row.get("location"))):
+                    continue
+                ident=str(row["id"])
+                if not re.fullmatch("[0-9]{1,25}",ident):
+                    raise ValueError("Invalid posting id")
+                detail=fetch(url.partition("?")[0]+"/"+ident,None)
+                if str(detail["id"])!=ident:
+                    raise ValueError("Posting changed")
+                row=dict(row,content=detail["content"])
             job = normalize(row, source, company)
             if job:
                 jobs.append(job)
-        except (ValueError, TypeError, AttributeError, KeyError):
+        except (ValueError, TypeError, AttributeError, KeyError, OSError, IndexError, OverflowError):
             skipped += 1
     errors = [f"{label}: skipped {skipped} incomplete or malformed listings"] if skipped else []
     return jobs, errors
@@ -124,10 +170,10 @@ def named_dataset(token):
     raise ValueError("Set APIFY_DATASET_ID for larger accounts")
 
 
-def discover(extra=()) -> tuple[list[dict], list[str]]:
+def discover_detailed(extra=()):
     """Filter public boards by India locations. Keep user-curated dataset locations."""
     feeds = [(*feed, None) for feed in [*FEEDS,*extra]]
-    jobs, errors = {}, []
+    jobs, errors, counts = {}, [], {}
     dataset = os.getenv("APIFY_DATASET_ID", "").strip()
     token = os.getenv("APIFY_API_TOKEN", "").strip()
     if token and not dataset:
@@ -140,9 +186,15 @@ def discover(extra=()) -> tuple[list[dict], list[str]]:
             feeds.append(("Apify", "", f"https://api.apify.com/v2/datasets/{dataset}/items?clean=true&desc=true&limit=100", token))
         else:
             errors.append("Apify: check dataset ID and API token")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for batch, issues in pool.map(read_feed, feeds):
+    feeds=list({feed[2].removesuffix("?content=true"):feed for feed in feeds}.values())
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for feed, (batch, issues) in zip(feeds,pool.map(read_feed, feeds)):
+            counts[f"{feed[0]} {feed[1]}".strip()] = len(batch)
             errors.extend(issues)
             for job in batch:
                 jobs.setdefault(job["url"], job)
-    return list(jobs.values()), errors
+    return list(jobs.values()), errors, counts
+
+
+def discover(extra=()) -> tuple[list[dict], list[str]]:
+    return discover_detailed(extra)[:2]

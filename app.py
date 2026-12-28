@@ -1,11 +1,11 @@
-﻿import re,os,json,sqlite3,threading,time,webbrowser
+import re,os,json,sqlite3,threading,time,webbrowser
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
 from dotenv import load_dotenv
 from engine import PROFILE,ROOT,PRIVATE,assess,render,analyze
 load_dotenv(ROOT/".env",encoding="utf-8-sig")
-import discovery,integrations,backup,digest,recent
+import connectors,projects,discovery,integrations,backup,digest,recent,actors,intake,recovery,delivery
 from datetime import date
 
 import base64,hashlib,hmac
@@ -19,6 +19,7 @@ def authorized(header):
     expected=os.getenv("CAREEROS_TOKEN_SHA256","0dd398add6e97e799cda38bb0cf6b3286cf6df13950c909f6b45a88395e88c0f")
     return user==b"careeros" and hmac.compare_digest(hashlib.sha256(token).hexdigest(),expected)
 
+vault=recovery.Vault()
 DB=PRIVATE/"jobs.sqlite"
 health="Automatic checks every 5 hours"
 alerts="New matches every 5 hours"
@@ -45,13 +46,15 @@ def init():
         c.execute("create table if not exists history(job_id integer,status text,stamp text default current_timestamp,packet text,resume blob)")
         digest.init(c)
         recent.init(c)
+        intake.init(c)
+        actors.init(c)
         for r in c.execute("select * from jobs where status in ('New','Excluded','Review')"):
             score,status,reason=assess(r)
             c.execute("update jobs set score=?,status=?,reason=? where id=?",(score,status,reason,r["id"]))
 
 def jobs():
     with db() as c:
-        return [dict(r,identity=recent.key(r["url"])) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup,exists(select 1 from history h where h.job_id=jobs.id and h.status in ('Applied','Interview','Offer','Rejected')) as submitted from jobs order by score desc,id desc")]
+        return [dict(r,identity=recent.key(r["url"])) for r in c.execute("select id,title,company,url,location,jd,source,score,status,reason,packet,notes,followup,(select posted from new_alerts where job_id=jobs.id) as posted,exists(select 1 from history h where h.job_id=jobs.id and h.status in ('Applied','Interview','Offer','Rejected')) as submitted from jobs order by score desc,id desc")]
 
 def insert(j, since=None):
     posted=j.get("posted")
@@ -72,7 +75,7 @@ def insert(j, since=None):
                           (j["jd"],score,"Posting changed. "+reason,old["id"]))
             return False
         cur=c.execute("insert into jobs(title,company,url,location,jd,source,score,status,reason) values(?,?,?,?,?,?,?,?,?)",[*j.values(),score,status,reason])
-        fresh=since is not None and (posted is None or since<=posted<=now+300)
+        fresh=since is not None and recent.fresh(posted,now)
         state="waiting" if fresh and recent.eligible(j) else "baseline"
         c.execute("insert into new_alerts values(?,?,?,?,?)",(identity,cur.lastrowid,now,posted,state))
     return True
@@ -84,42 +87,70 @@ def watches():
 def feeds():
     for w in watches():
         slug=w["slug"]
-        url=(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true" if w["board"]=="Greenhouse"
-             else f"https://api.lever.co/v0/postings/{slug}?mode=json")
+        url=connectors.board_url(w["board"],slug)
         yield w["board"],w["company"],url
 
 def paused():
     with db() as c:
         return bool(c.execute("select 1 from settings where key='paused' and value='1'").fetchone())
 
+def setting(c,key,default=""):
+    r=c.execute("select value from settings where key=?",(key,)).fetchone()
+    return r[0] if r else default
+
+def save(c,key,value):
+    c.execute("insert or replace into settings values(?,?)",(key,value))
+
+def collect_actors(pilot=False):
+    # Only a single authenticated production instance may spend credits.
+    if not CLOUD or not vault.key or paused():return [],[]
+    with db() as c:
+        if setting(c,"actors")!="enabled":return [],[]
+        pilot=setting(c,"pilot")!="complete"
+    if not vault.flush(db,PROFILE):return [],["Apify paused: recovery storage unavailable"]
+    result=actors.collect(db,pilot=pilot,checkpoint=lambda: not paused() and vault.flush(db,PROFILE))
+    with db() as c:
+        if pilot: save(c,"pilot","complete")
+    vault.dirty.set()
+    return result
+
 def refresh(scheduled=False):
     global health,alerts
-    if paused(): return
-    if not lock.acquire(blocking=scheduled): return
+    if paused() or not lock.acquire(blocking=scheduled): return
     try:
-        if paused(): return
+        if paused():return
         health="Checking employer feeds..."
-        rows,errors=discovery.discover(feeds())
-        with db() as c:
-            last=c.execute("select value from settings where key='last_scan'").fetchone()
-            previous={row[0] for row in c.execute("select identity from new_alerts")}
+        rows,errors,sources=discovery.discover_detailed(feeds())
+        if CLOUD and vault.key and not paused():
+            projects_found,project_errors=projects.discover(int(time.time()))
+            rows.extend(projects_found)
+            sources["Freelancer"]=len(projects_found)
+            errors.extend(project_errors)
+        if scheduled and not paused() and not PROFILE["name"].startswith("DEMO"):
+            try:
+                extra,issues=collect_actors()
+                rows.extend(extra)
+                errors.extend(issues)
+            except Exception as exc:
+                errors.append("Apify unavailable: "+type(exc).__name__)
         now=int(time.time())
-        since=max(int(last[0])-300,now-2*recent.PERIOD) if last else None
-        for j in rows:
-            if j["company"] in discovery.EXTRA.values() and j["source"]=="Greenhouse":
-                if recent.key(j["url"]) not in previous and (not j.get("posted") or j["posted"]<(since or now-recent.PERIOD)): continue
-                insert(j,since or now-recent.PERIOD)
-            else: insert(j,since)
-        if rows:
-            with db() as c:
-                c.execute("insert or replace into settings values('last_scan',?)",(str(now),))
+        active,counts=intake.ingest(rows,db,insert,now)
+        with db() as c:
+            for r in c.execute("""select a.identity,j.source from new_alerts a join jobs j on a.job_id=j.id
+                where a.state='waiting' or a.state like 'jobs-%'"""):
+                if r["source"] in actors.SOURCES or r["source"]=="Apify":active.add(r["identity"])
+            save(c,"scan",json.dumps(dict(at=now,scheduled=scheduled,counts=counts,sources=sources,errors=errors[:100])))
+        vault.dirty.set()
         if scheduled and (CLOUD or not (PRIVATE/"cloud-email-only").exists()):
             if PROFILE["name"].startswith("DEMO") or not PROFILE.get("resume_bank"):
                 alerts="Waiting for verified profile"
+            elif CLOUD and vault.key and not vault.flush(db,PROFILE):
+                alerts="Alerts held: recovery storage unavailable"
             else:
-                alerts=recent.deliver(db,{recent.key(j["url"]) for j in rows},paused)
-        health=time.strftime("%H:%M")+" · "+str(len(rows))+" listings checked · "+str(len(errors))+" source errors"
-        if errors: health+=" · "+str(errors[0])[:90]
+                alerts=recent.deliver(db,active,paused,checkpoint=(lambda:vault.flush(db,PROFILE)) if CLOUD and vault.key else None)
+                vault.dirty.set()
+            with db() as c:save(c,"last_alert",alerts)
+        health=time.strftime("%H:%M IST",time.gmtime(now+19800))+f" · {len(rows)} checked · {counts['added']} new matches · {len(errors)} source errors"
     except Exception as e: health="Refresh failed: "+type(e).__name__
     finally: lock.release()
 
@@ -127,7 +158,7 @@ def schedule():
     global alerts
     while True:
         try:
-            if not paused():
+            if not paused() and (not CLOUD or vault.key):
                 with db() as c:
                     row=c.execute("select value from settings where key='next_five'").fetchone()
                     due=not row or time.time()>=float(row[0])
@@ -142,6 +173,14 @@ def schedule():
 
 def action(d):
     a=d["action"]
+    if a=="activate" and CLOUD and vault.key:
+        if not os.getenv("APIFY_API_TOKEN"): return "Apify token missing"
+        if PROFILE["name"].startswith("DEMO"):return "Recovery required"
+        with db() as c:
+            if setting(c,"actors")=="enabled":return "Already enabled"
+            save(c,"actors","enabled")
+            save(c,"next_five","0")
+        return "Pilot scheduled"
     if a=="profile" and CLOUD:
         allowed={"name","education","presentation_languages","role_line","institution","resume_evidence","contact"}
         data=d["profile"]
@@ -164,7 +203,7 @@ def action(d):
         return "Profile loaded"
     if a=="watch":
         slug=d["slug"].strip()
-        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",slug) or d["board"] not in ("Greenhouse","Lever") or not d["company"].strip():
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",slug) or d["board"] not in connectors.TEMPLATES or not d["company"].strip():
             return "Check board, company and identifier"
         with db() as c:
             c.execute("insert or replace into watch values(?,?,?,?)",(d["company"].strip()[:120],d["board"],slug,d.get("signal","")[:500]))
@@ -183,6 +222,8 @@ def action(d):
     if a=="google" and not all(os.getenv(k) for k in ("GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","GOOGLE_REDIRECT_URI")):
         return "Save Google credentials in .env and restart CareerOS first"
     if a=="google": return {"redirect":integrations.google_url(),"message":"Opening Google"}
+    if a=="sync" and CLOUD and vault.key:
+        return "Verified encrypted recovery copy" if vault.flush(db,PROFILE) else "Backup failed. Check diagnostics."
     if a=="sync":
         if os.getenv("SUPABASE_SYNC_MODE")=="table":
             return f"Synced {integrations.sync(jobs())} rows"
@@ -253,16 +294,31 @@ class Handler(BaseHTTPRequestHandler):
     def local(self):
         if CLOUD: return authorized(self.headers.get("Authorization",""))
         return self.headers.get("Host") in ("localhost:8000","127.0.0.1:8000")
+    def ready(self):
+        if not CLOUD or vault.key:return True
+        token=base64.b64decode(self.headers["Authorization"][6:],validate=True).split(b":",1)[1]
+        try:
+            vault.unlock(token,PRIVATE,PROFILE,init)
+            return True
+        except Exception as exc:
+            self.reply({"message":"Private recovery unavailable","error":type(exc).__name__,
+                "storageConfigured":bool(os.getenv("SUPABASE_SECRET_KEY") and os.getenv("SUPABASE_URL"))},code=503)
+            return False
     def do_GET(self):
         if self.path=="/health": return self.reply({"status":"ok"})
         if not self.local(): return self.reply({},code=401)
+        if not self.ready():return
         u=urlsplit(self.path)
         q={k:v[0] for k,v in parse_qs(u.query).items()}
         if u.path=="/": return self.reply((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
         if u.path=="/api":
             with db() as c:
                 due=c.execute("select value from settings where key='next_five'").fetchone()
-            return self.reply(dict(nextCheck=float(due[0]) if due else None,demo=PROFILE["name"].startswith("DEMO"),firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("New matches every 5 hours" if not PROFILE["name"].startswith("DEMO") and alerts=="Waiting for verified profile" else alerts),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
+                diagnostics=dict(scan=json.loads(setting(c,"scan","{}")),mail=recent.stats(c),
+                    budget=actors.stats(c),actors=setting(c,"actors","off"),backup=vault.state,
+                    webhook=bool(os.getenv("RESEND_WEBHOOK_SECRET")),apifyConfigured=bool(os.getenv("APIFY_API_TOKEN")))
+                last=setting(c,"last_alert",alerts)
+            return self.reply(dict(diagnostics=diagnostics,nextCheck=float(due[0]) if due else None,demo=PROFILE["name"].startswith("DEMO"),firstName=PROFILE["name"].split()[0],jobs=jobs(),watches=watches(),paused=paused(),health=health,alerts=("New matches every 5 hours" if not PROFILE["name"].startswith("DEMO") and alerts=="Waiting for verified profile" else last),google=integrations.connected(),ai=bool(os.getenv("GEMINI_API_KEY"))))
         if u.path=="/brief":
             with db() as c:
                 row=c.execute("select title,company,url,jd,status,reason from jobs where id=?",(q.get("id"),)).fetchone()
@@ -286,17 +342,32 @@ Listing data follows:\n"""
             return self.reply(b'<a href="/">Google connected. Return to CareerOS</a>',"text/html")
         self.reply({},code=404)
     def do_POST(self):
+        if self.path=="/webhooks/resend":
+            try:
+                n=int(self.headers.get("Content-Length",0))
+                if not 0<n<=65536:return self.reply({},code=400)
+                if CLOUD and not vault.key:return self.reply({},code=503)
+                code=delivery.record(db,self.headers,self.rfile.read(n))
+                if code==200:vault.dirty.set()
+                return self.reply({},code=code)
+            except Exception:return self.reply({},code=400)
         if not self.local() or self.path!="/action" or self.headers.get("Origin")!=("https://" if CLOUD else "http://")+self.headers["Host"] or self.headers.get_content_type()!="application/json":
             return self.reply({},code=403)
         try:
             n=int(self.headers["Content-Length"])
             if not 0<n<500000: raise ValueError()
+            if not self.ready():return
             res=action(json.loads(self.rfile.read(n)))
+            vault.dirty.set()
             self.reply(res if isinstance(res,dict) else {"message":res})
         except Exception as e: self.reply({"message":"Check inputs and integration settings ("+type(e).__name__+")"},code=400)
 
 if __name__=="__main__":
     init()
+    if CLOUD:
+        threading.Thread(target=vault.monitor,args=(db,PROFILE),daemon=True).start()
+        if os.getenv("CAREEROS_RECOVERY_SECRET"):
+            vault.unlock(os.environ["CAREEROS_RECOVERY_SECRET"].encode(),PRIVATE,PROFILE,init)
     server=ThreadingHTTPServer(("0.0.0.0" if CLOUD else "127.0.0.1",PORT),Handler)
     threading.Thread(target=schedule,daemon=True).start()
     print("CareerOS listening",PORT,flush=True)

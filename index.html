@@ -77,20 +77,31 @@ aside,article{box-shadow:0 6px 16px #132f3605}
  .print-only{display:block;font-size:10pt;overflow-wrap:anywhere;margin-top:10px}
 }
 </style>
-<header><nav><div class="brand"><span class="mark">C</span>CareerOS</div><div class="actions"><button id="sync">Back up jobs</button><button class="primary" id="refresh">↻ Refresh jobs</button></div></nav></header>
+<header><nav><div class="brand"><span class="mark">C</span>CareerOS</div><div class="actions"><button id="sync">Back up workspace</button><button class="primary" id="refresh">↻ Refresh jobs</button></div></nav></header>
 <main>
 <section class="hero"><div><div class="eyebrow">30-day job search</div><h1>CareerOS’s workspace</h1></div><div id="stats" class="stats"></div></section>
 <div id="health" class="muted" role="status">Checking connections…</div>
+<details class="note" id="diagnostics">
+<summary>Discovery &amp; email health</summary>
+<p id="summary"></p>
+<div id="runs" class="row" style="flex-wrap:wrap"></div>
+<p id="budget"></p>
+<div id="actorRows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:10px"></div>
+<p id="deliveryState"></p>
+<details><summary id="boardCount">Employer feeds</summary><div class="copy" id="boardRows" style="max-height:265px;overflow:auto"></div></details>
+<details><summary>Manual searches · outside automated coverage</summary>
+<p>Check the original posting date and eligibility before applying. These searches do not trigger email alerts.</p><div id="manualSources"></div></details>
+</details>
 <details style="margin:16px 0"><summary>Startup watchlist</summary>
 <p class="muted">Track an employer via its public job board. For jobs.lever.co/cred use cred. Funding alone does not confirm hiring.</p>
-<form id="watch" class="actions"><input required name="company" placeholder="Company"><select name="board" aria-label="Board"><option>Greenhouse</option><option>Lever</option></select><input required pattern="[a-zA-Z0-9_\-]+" name="slug" placeholder="Board identifier"><input name="signal" placeholder="Hiring signal or source"><button>Watch company</button></form><div id="companies"></div></details>
+<form id="watch" class="actions"><input required name="company" placeholder="Company"><select name="board" aria-label="Board"><option>Greenhouse</option><option>Lever</option><option>Ashby</option><option>SmartRecruiters</option><option>Workable</option><option>Recruitee</option><option>Teamtailor</option></select><input required pattern="[a-zA-Z0-9_\-]+" name="slug" placeholder="Board identifier"><input name="signal" placeholder="Hiring signal or source"><button>Watch company</button></form><div id="companies"></div></details>
 <section id="desk" class="reminder" style="padding:18px;background:white;margin:14px 0;border:1px solid var(--line);border-radius:14px">
 <div class="bar" style="padding:0"><div><div class="eyebrow">Application queue</div><h2 id="progress">Loading…</h2></div>
 <div class="actions"><button id="queue">Queue filtered jobs</button><button id="batch">Prepare next 5</button><button id="openQueue" class="primary">Review queue</button></div></div>
 <p class="muted" id="guidance"></p></section>
 <div class="bar"><h2>Opportunities <small id="count"></small></h2><div class="actions"><button id="due" aria-pressed="false">Follow-ups due</button><button id="pause">Pause automation</button><button class="primary" id="newjob">＋ Add a job</button></div></div>
 <div class="layout">
-<aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source">Recent</option></select></div></div><div id="list"></div></aside>
+<aside><div class="tools"><input id="search" type="search" placeholder="Search role, company, location…" aria-label="Search jobs"><div class="row"><select id="filter" aria-label="Filter by stage"><option value="">All stages</option></select><select id="sort" aria-label="Sort jobs"><option value="score">Highest priority</option><option value="source" selected>Recent</option></select></div></div><div id="list"></div></aside>
 <article id="detail"></article>
 </div></main>
 <dialog id="reviewQueue" aria-labelledby="reviewTitle">
@@ -121,10 +132,48 @@ const due=j=>Boolean(j.followup&&j.followup<=today())
 function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text??'';if(cls)n.className=cls;return n}
 function toast(text){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',8000)}
 function choices(select,values){for(const v of new Set(values.filter(Boolean)))select.add(new Option(v,v))}
+function diagnostics(x){
+ if(!x)return
+ const {scan,budget,mail}=x
+ const money=n=>n==null?'pending':'$'+Number(n).toFixed(3)
+ const when=t=>new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
+ $('summary').textContent=scan.at?(scan.scheduled?'Scheduled':'Manual')+' scan · '+when(scan.at)+' · verified postings under 24 hours only':'Waiting for the first scan'
+ $('runs').replaceChildren(...Object.entries(scan.counts||{}).map(([k,n])=>el('span',n+' '+k)))
+ $('budget').textContent='Apify '+(x.apifyConfigured?x.actors:'token missing')+' · Account usage '+money(budget.usageUsd)+' · Available under $4.50 ceiling '+money(budget.remainingUsd)+' · Pilot reserved '+money(budget.pilotUsd)
+ $('actorRows').replaceChildren(...budget.sources.map(r=>{
+  const box=el('div','','reminder')
+  box.append(el('strong',r.source),el('div',r.status),el('small',r.runs+' runs · '+r.results+' returned · '+r.fresh+' fresh'))
+  return box
+ }))
+ $('deliveryState').textContent=(mail.last?'Last batch · '+mail.last.status+' · '+mail.last.count+' jobs · '+when(mail.last.updated):'No new job email recorded yet')+' · '+mail.waiting+' waiting · '+mail.unconfirmed+' uncertain · '+(x.webhook?'Signed delivery events configured':'Delivery tracking not connected')+' · '+x.backup
+ const sources=Object.entries(scan.sources||{})
+ $('boardCount').textContent=sources.length+' feeds checked · '+(scan.errors||[]).length+' issues'
+ $('boardRows').textContent=[...(scan.errors||[]),...sources.map(([k,v])=>k+' · '+v)].join('\n')
+ const manual={
+ 'Startups':['Y Combinator|workatastartup.com','Cutshort|cutshort.io','Instahyre|instahyre.com','Weekday|weekday.works'],
+ 'India':['Foundit|foundit.in','Shine|shine.com','Hirist|hirist.tech','iimjobs|iimjobs.com','Apna|apna.co','PlacementIndia|placementindia.com'],
+ 'Freshers & teaching':['Internshala|internshala.com','Unstop|unstop.com','Freshersworld|freshersworld.com','Superset|joinsuperset.com','Cuvette|cuvette.tech','TeacherOn|teacheron.com','UrbanPro|urbanpro.com','Superprof|superprof.co.in','GeeksforGeeks|geeksforgeeks.org'],
+ 'Tech & remote':['HackerEarth|hackerearth.com','Turing|turing.com','Remote OK|remoteok.com','Himalayas|himalayas.app','Hacker News|news.ycombinator.com','GitHub hiring|github.com'],
+ 'Freelance':['Upwork|upwork.com','Contra|contra.com','Truelancer|truelancer.com','PeoplePerHour|peopleperhour.com'],
+ 'Funding signals':['Startup India|startupindia.gov.in','YourStory|yourstory.com','Inc42|inc42.com']
+ }
+ $('manualSources').replaceChildren()
+ for(const [label,sites] of Object.entries(manual)){
+  const line=el('p');line.append(el('strong',label+'  '))
+  for(const item of sites){
+   const [name,domain]=item.split('|'),a=el('a',name+' ↗')
+   const query=label==='Funding signals'?'startup funding India':label==='Freelance'?'Python AI automation project':label.startsWith('Freshers')?'India (trainer OR internship OR fresher)':'India (AI OR Python OR "founder’s office") jobs'
+   a.href='https://www.google.com/search?'+new URLSearchParams({q:'site:'+domain+' '+query,tbs:'qdr:d'})
+   a.target='_blank';a.rel='noreferrer';line.append(a,'   ')
+  }
+  $('manualSources').append(line)
+ }
+}
 async function load(){
  const res=await fetch('/api',{cache:'no-store'})
  if(!res.ok)throw Error('Could not load opportunities. Refresh the page to retry.')
  data=await res.json()
+ diagnostics(data.diagnostics)
  document.querySelector('h1').textContent=(data.firstName||'CareerOS')+"'s workspace" 
  $('companies').replaceChildren()
  for(const w of data.watches||[]){
@@ -133,7 +182,7 @@ async function load(){
   line.append(remove);$('companies').append(line)
  }
  clearTimeout(window.feedTimer)
- if(/Checking employer|Waiting for first/.test(data.health))window.feedTimer=setTimeout(()=>load().catch(()=>{}),4000)
+ if(/Checking employer|Waiting for first/.test(data.health))window.feedTimer=setTimeout(()=>load().catch(()=>{}),12000)
  const f=$('filter'),old=f.value;f.length=1;choices(f,['Review','Excluded',...stages,...data.jobs.map(j=>j.status)]);f.value=old
 
  $('pause').textContent=data.paused?'Resume automation':'Pause automation'
@@ -224,7 +273,7 @@ function render(){
  const q=$('search').value.trim().toLowerCase(),s=$('filter').value
  $('due').setAttribute('aria-pressed',dueOnly)
  const items=data.jobs.filter(j=>(!dueOnly||due(j))&&(!s||j.status===s)&&[j.title,j.company,j.location,j.jd,j.source,j.notes].join(' ').toLowerCase().includes(q))
- if($('sort').value==='score')items.sort((a,b)=>b.score-a.score);else items.sort((a,b)=>b.id-a.id)
+ if($('sort').value==='score')items.sort((a,b)=>b.score-a.score);else items.sort((a,b)=>(b.posted||0)-(a.posted||0)||b.id-a.id)
  if(dueOnly)items.sort((a,b)=>a.followup.localeCompare(b.followup))
  const queued=data.jobs.filter(j=>j.status==='Shortlisted'&&!j.submitted)
  const candidates=items.filter(j=>['Review','New'].includes(j.status)&&!j.submitted)
@@ -240,7 +289,7 @@ function render(){
  if(!active){list.append(el('p',dueOnly?'No matching follow-ups due. Click Follow-ups due to show all dates.':data.jobs.length?'Try another search or stage.':'Refresh jobs or add a posting to begin.','empty'));d.append(el('p','Select a job to review its fit and prepare your application.','empty'));return}
  for(const j of items){
   const b=el('button','','job'),body=el('span',j.title)
-  body.append(el('small',[j.company,j.location].filter(Boolean).join(' · ')),el('small',j.status))
+  body.append(el('small',[j.company,j.location].filter(Boolean).join(' · ')),el('small',j.status+(j.posted?' · '+new Date(j.posted*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'')))
   if(j.followup)body.append(el('small',(due(j)?'Due · ':'Follow up · ')+j.followup,due(j)?'due':''))
   b.append(body,el('span',j.score??'—','score'));b.setAttribute('aria-pressed',j===active)
   b.onclick=()=>{selected=j.id;render();if(innerWidth<=820)d.scrollIntoView({block:'start'})};list.append(b)

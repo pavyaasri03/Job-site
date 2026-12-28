@@ -15,31 +15,55 @@ TERMS = "python|fastapi|react|typescript|javascript|sql|postgresql|docker|rag|ll
 def terms(text):
     return {t for t in TERMS if re.search(r'(?<!\w)'+re.escape(t)+r's?(?!\w)', text.lower().replace("-"," "))}
 
+def freelance(j):
+    source=j["source"] if "source" in j.keys() else ""
+    return bool(re.search(r"\b(?:upwork|freelancer(?:\.com)?|contra|truelancer|peopleperhour)\b",source,re.I)
+                or re.search(r"\bfreelanc(?:e|er|ing)\b",j["title"],re.I))
+
+def experience_months(text):
+    """Use lower bounds of experience ranges, never the upper bound."""
+    text=re.sub(r"\b(one|two|three|four|five|six|seven|eight|nine|ten)(?=[ -]+(?:years?|months?))",
+                lambda m:str("zero one two three four five six seven eight nine ten".split().index(m[1])),text.lower())
+    months=0
+    for m in re.finditer(r"\b(\d{1,2}(?:\.\d+)?)\s*\+?\s*(?:(?:[-–—]|to)\s*\d+\+?\s*)?-?(years?|yrs?|months?|mos?)(?:\b|(?=location|about|experience|skills|roles|qualification|requirement))",text):
+        before=text[max(0,m.start()-50):m.start()]
+        after=text[m.end():m.end()+60]
+        if re.search(r"\b(?:up to|at most|less than|last|past|founded|duration|tenure|age)\s*$",before): continue
+        if re.match(r"[\s-]*(?:of age|ago|old|degree|warranty|of existence|in business|of operation|of service|of growth|of history)",after): continue
+        if m[2].startswith('m') and not re.search(r"experience|\bexp\b|minimum|required",before+after): continue
+        months=max(months,round(float(m[1])*(12 if m[2].startswith('y') else 1)))
+    return months
+
 def assess(j):
     t = j["title"].lower().replace("-"," ")
     body = j["jd"].lower()
-    experience = re.sub(r"\b0\s*(?:[-\u2013\u2014]|to)\s*\d+\s*(?:years?|yrs?)\b", "", body)
-    if re.search(r"\b(technical services engineer|tse|ops|sales|presales|support|operations|telecaller|telecalling|bpo|contract|freelance|call center|business development)\b", t) or re.search(
-        r"\b(own customer issues|center of our customer support|resolve customer tickets|cold call(?:s|ing)?|outbound calls|sales quotas?|sales targets?|handle customer calls|contractual role|contract to hire|(?:employment|role|job) type\s*:\s*contract)\b",body):
+    project=freelance(j)
+    if re.search(r"\b(technical services engineer|tse|ops|sales|presales|support|operations|telecaller|telecalling|bpo|contract|call center|business development|sdr|bdr|telemarketing)\b", t) or re.search(
+        r"\b(own customer issues|center of our customer support|resolve customer tickets|cold call(?:s|ing)?|outbound calls|sales quotas?|sales targets?|inside sales|b2b lead generation|handle customer calls|contractual role|contract to hire|(?:employment|role|job) type\s*:\s*contract)\b",body):
         return 0,"Excluded","Excluded duties or contract terms detected. Verify wording."
+    if re.search(r"\b(unpaid|commission.only|application fee|recruitment fee|security deposit|outbound calling|telemarketing|contractual|staffing contract|no longer accepting applications|position has been filled)\b",body+" "+t):
+        return 0,"Excluded","Payment, contract, closed listing or excluded duties"
+    experience=experience_months(body+" "+j["title"])
+    if experience>24:
+        return 0,"Excluded","Experience requirement above two years"
     flags = []
     if re.search(r'\b(senior|sr|lead|engineer [3-9]|principal|staff|director|manager|architect|iii|ii)\b',t):
         flags.append("Check seniority")
-    if re.search(r'\b[1-9]\d*\s*(?:[-–]\s*\d+)?\+?\s*(?:years?|yrs?)\b',experience):
-        flags.append("Verify experience minimum against 7 months")
     if "prospects and customers" in body: flags.append("Check presales responsibilities")
+    if re.search(r"performance.based.{0,50}(?:up to|salary|compensation)",body):flags.append("Check fixed pay")
     if "immediate join" in body: flags.append("30-day notice")
     if len(body.strip()) < 200: flags.append("Full JD needed")
-    if re.search(r"\bintern(?:s|ship)?\b",t): flags.append("Check stipend and first payment")
-    if re.search(r"\b(contract|fixed.term|freelance)\b",body): flags.append("Check contract wording")
-    relevant = bool(re.search(r"engineer|developer|trainer|faculty|educator|instructor|technical writ|curriculum|content|founder|strategy|teaching|product analyst|research|machine learning|data scien|artificial intelligence|\bai\b",t))
+    if project or re.search(r"\bintern(?:s|ship)?\b",t):
+        if not re.search(r"\bpaid\b|\bstipend\s*(?:of|:)?\s*[1-9]|(?:[$₹€£]|\binr\b|\busd\b)\s*[1-9]|\b[1-9]\d*(?:\.\d+)?\s*(?:inr|usd|lpa)\b",body+" "+t):
+            flags.append("Confirm paid opportunity")
+    if not project and re.search(r"\b(contract|fixed.term|freelance)\b",body): flags.append("Check contract wording")
+    relevant = bool(re.search(r"engineer|developer|trainer|faculty|educator|instructor|technical writ|curriculum|content|founder|strategy|teaching|product analyst|research|machine learning|data scien|artificial intelligence|\bai\b|devrel|growth (?:strategy|analyst|associate)|python|full stack|fastapi|genai|llm|automation|chatbot",t))
     hits = sorted(terms(t+" "+body))
     score = min(98, (42 if relevant else 5)+min(40,len(hits)*5)+min(16,len(terms(t))*8))
-    if re.search(r"\b(?:[2-9]|1[0-9])\+?\s*(?:years?|yrs?)\s+(?:of )?(?:professional |relevant |work )?experience",experience):
-        score_penalty=35
-    else: score_penalty=0
+    score_penalty=15 if experience>7 else 0
     if not relevant: flags.append("Outside priority titles")
-    return max(1,score-score_penalty-15*len(flags)), "Review" if flags else "New", " · ".join(flags+["Keyword overlap: "+(", ".join(hits) or "none"),"Verify pay, employment type and eligibility"])
+    notes=["Stretch role · verify experience against 7 months"] if experience>7 else []
+    return max(1,score-score_penalty-15*len(flags)), "Review" if flags else "New", " · ".join(flags+notes+["Keyword overlap: "+(", ".join(hits) or "none"),"Verify pay, employment type and eligibility"])
 
 import generator
 

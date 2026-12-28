@@ -6,6 +6,7 @@ import discovery
 
 class DiscoveryTests(unittest.TestCase):
     @patch.dict(os.environ, {"APIFY_DATASET_ID": "", "APIFY_API_TOKEN": ""})
+    @patch.object(discovery,"FEEDS",[f for f in discovery.FEEDS if f[0] in ("Greenhouse","Lever")])
     @patch("discovery.fetch")
     def test_boards(self, fetch):
         gh = dict(title="AI", location={"name":"India"}, absolute_url="https://test.com/a", content="&lt;p&gt;Build&lt;/p&gt;")
