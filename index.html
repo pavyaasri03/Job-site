@@ -348,7 +348,11 @@ function render(){
  prepare.onclick=()=>act('prepare',{id:j.id});if(!data.demo&&!j.submitted&&j.status!=='Excluded')controls.append(prepare);
  const brief=el('a','Agent brief');brief.href='/brief?id='+j.id;brief.download='Review-'+j.id+'.txt';brief.title='Download instructions for a four-skill Codex review';controls.append(brief);d.append(controls)
  if(j.packet){
-  const save=el('button','Download .txt');save.onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([j.packet],{type:'text/plain;charset=utf-8'}));a.download='CareerOS-'+j.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+  const audit=j.packet.match(/^Verified skill coverage: .*$/m)
+  if(audit){
+   d.append(el('strong',j.packet.match(/^Job terms demonstrated: .*$/m)?.[0]||''),el('p',j.packet.match(/^Missing evidence: .*$/m)?.[0]||''),el('small',audit[0]+' of skills in your evidence bank. This is not an employer ATS score.'))
+  }
+  const save=el('button','Private review .txt');save.onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([j.packet],{type:'text/plain;charset=utf-8'}));a.download='CareerOS-'+j.id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
   const doc=el('a','Download résumé DOCX');doc.href='/resume?id='+encodeURIComponent(j.id);controls.append(doc,save);d.append(el('div',j.packet,'copy note'))
  }else d.append(el('small','Review the draft before applying. Preparing a packet does not submit an application.'))
  const details=el('details');details.open=!j.packet;details.append(el('summary','Job description'),el('div',j.jd||'Full description unavailable.','copy'));d.append(details)

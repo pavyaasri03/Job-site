@@ -194,12 +194,19 @@ def action(d):
         if not isinstance(data["resume_evidence"],dict) or set(data["resume_evidence"])!={f"E{i}" for i in range(1,7)} or not all(isinstance(v,str) for v in data["resume_evidence"].values()):
             raise ValueError()
         import tempfile
-        with tempfile.NamedTemporaryFile("w",dir=PRIVATE,delete=False,encoding="utf8") as f:
-            json.dump(data,f)
-        os.replace(f.name,PRIVATE/"profile.json")
-        PROFILE.update(data)
+        candidate={**PROFILE,**data}
         with db() as c:
-            c.execute("update jobs set packet='',resume=null where status in ('Review','New','Shortlisted')")
+            c.execute("begin immediate")
+            rows=c.execute("""select * from jobs where status in ('Review','New','Shortlisted')
+                and resume is not null and not exists(select 1 from history where job_id=jobs.id
+                and status in ('Applied','Interview','Offer','Rejected'))""").fetchall()
+            for row in rows:
+                doc,packet=render(dict(row),candidate)
+                c.execute("update jobs set packet=?,resume=? where id=?",(packet,doc,row["id"]))
+            with tempfile.NamedTemporaryFile("w",dir=PRIVATE,delete=False,encoding="utf8") as f:
+                json.dump(candidate,f)
+            os.replace(f.name,PRIVATE/"profile.json")
+            PROFILE.update(candidate)
         return "Profile loaded"
     if a=="watch":
         slug=d["slug"].strip()

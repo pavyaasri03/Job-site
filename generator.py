@@ -11,6 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 import resume_links
+import editorial
 
 SKILL = Path(__file__).parent / ".agents/skills/resume-tailor/SKILL.md"
 POLICY = json.loads(SKILL.read_text(encoding="utf-8-sig").split('## Runtime formatting')[-1].split('```json')[1].split('```')[0])
@@ -68,7 +69,9 @@ def select(job, p):
     work = [(k,bullets[k]) for k in order]
     if bank:
         work.insert(1,("extra."+track,bank["extra"][track]))
-    return dict(track=track,work=work,projects=projects,focus=focus,skills=skill_lines,title=title)
+    plan=dict(track=track,work=work,projects=projects,focus=focus,skills=skill_lines,title=title)
+    if bank and bank.get("editorial"):return editorial.refine(job,p,plan)
+    return plan
 
 
 def audit(content, plan, contact):
@@ -81,6 +84,11 @@ def audit(content, plan, contact):
     text = "\n".join(p.text for p in d.paragraphs)
     if any(t.casefold() in text.casefold() for t in POLICY["blocked"]):
         raise ValueError("Private editorial annotation in document")
+    if plan.get("lens"):
+        for term in [plan["focus"],plan["headline"],plan["training"]]+[v for _,v in plan["skills"]]:
+            if term not in text:raise ValueError("Missing selected content")
+        if d.tables or d.inline_shapes or any(r.font.hidden for p in d.paragraphs for r in p.runs):
+            raise ValueError("Unexpected layout in submission")
     return text
 
 
@@ -90,92 +98,98 @@ def generate(job, profile, contact):
     d.core_properties.title = f"{profile['name']} | {job['company']} | {plan['title']}"
     d.core_properties.author = profile['name']
     section = d.sections[0]
-    section.page_width,section.page_height = Inches(8.5), Inches(11)
-    section.left_margin = section.right_margin = Inches(POLICY["margin"])
-    section.top_margin = section.bottom_margin = Inches(.48)
+    section.page_width,section.page_height = Inches(8.27), Inches(11.69)
+    section.left_margin = section.right_margin = Inches(.68)
+    section.top_margin = section.bottom_margin = Inches(.56)
     width = section.page_width - section.left_margin - section.right_margin
     normal = d.styles["Normal"]
-    normal.font.name = POLICY["font"]
-    normal.font.size = Pt(POLICY["body"])
-    normal.paragraph_format.line_spacing = 1.06
+    normal.font.name="Calibri"
+    normal.font.size=Pt(11)
+    normal.font.color.rgb=RGBColor.from_string("203143")
+    normal.paragraph_format.line_spacing = 1.08
     normal.paragraph_format.space_after = Pt(2)
     normal.paragraph_format.space_before = Pt(0)
+    navy="122F46"
+    accent="11675F"
+
+    def run(p,value,size=10.8,bold=False,color=navy):
+        r=p.add_run(value)
+        r.bold=bold
+        r.font.size=Pt(size)
+        r.font.color.rgb=RGBColor.from_string(color)
+        return r
 
     def heading(label):
         p=d.add_paragraph()
         fmt=p.paragraph_format
-        fmt.space_before,fmt.space_after=Pt(7),Pt(4)
+        fmt.space_before,fmt.space_after=Pt(8),Pt(4)
         fmt.keep_with_next=True
-        r=p.add_run(label)
-        r.font.small_caps=True
-        r.font.size=Pt(POLICY["heading"])
+        run(p,label.upper(),11,True,accent)
         borders=OxmlElement("w:pBdr")
         bottom=OxmlElement("w:bottom")
-        for k,v in dict(val="single",sz="5",space="1",color="222222").items():
+        for k,v in dict(val="single",sz="6",space="2",color="B6CECC").items():
             bottom.set(qn("w:"+k),v)
         borders.append(bottom)
         p._p.get_or_add_pPr().append(borders)
 
-    def pair(left,right,italic=False):
+    def pair(left,right):
         p=d.add_paragraph()
         p.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
-        r=p.add_run(left)
-        r.bold=not italic
-        r.italic=italic
-        if right: p.add_run("\t"+right).italic=italic
+        run(p,left,11,True)
+        if right: run(p,"\t"+right,10,False,"395069")
         return p
 
     def bullet(line):
         p=d.add_paragraph(line,style="List Bullet")
-        p.paragraph_format.left_indent=Inches(.25)
-        p.paragraph_format.first_line_indent=Inches(-.17)
-        p.paragraph_format.space_after=Pt(3.5)
+        p.paragraph_format.left_indent=Inches(.21)
+        p.paragraph_format.first_line_indent=Inches(-.18)
+        p.paragraph_format.space_after=Pt(3)
+        p.paragraph_format.keep_together=True
 
     name=d.add_paragraph()
     name.alignment=WD_ALIGN_PARAGRAPH.CENTER
-    r=name.add_run(profile["name"])
-    r.bold=True
-    r.font.small_caps=True
-    r.font.size=Pt(POLICY["name"])
+    run(name,profile["name"],25,True)
+    if plan.get("headline"):
+        sub=d.add_paragraph()
+        sub.alignment=WD_ALIGN_PARAGRAPH.CENTER
+        run(sub,plan["headline"],12,True,accent)
     resume_links.add_contact(d,contact)
-    for line in d.paragraphs[1:]:
+    for line in d.paragraphs[-2:]:
         line.alignment=WD_ALIGN_PARAGRAPH.CENTER
         line.paragraph_format.space_after=Pt(1)
-    for link in d.paragraphs[-1].hyperlinks:
-        for run in link.runs: run.font.color.rgb=RGBColor.from_string("111111")
-
+        for r in line.runs:r.font.size=Pt(10.5)
     if plan["focus"]:
-        heading("Profile")
+        heading("Professional Summary")
         d.add_paragraph(plan["focus"])
-    heading("Education")
-    if profile.get("institution"): pair(profile["institution"],"")
-    for degree in profile["education"]:
-        name,sep,dates=degree.rpartition(" | ")
-        pair(name if sep else degree,dates if sep else "",True)
-
-    heading("Experience")
-    fields=profile.get("role_line","").split(" | ")
-    if len(fields)==3:
-        pair(fields[1],fields[2])
-        pair(fields[0],"",True)
-    elif fields[0]: pair(fields[0],"")
-    for _,line in plan["work"]: bullet(line)
-    heading("Projects")
-    for name,stack,*lines in plan["projects"]:
-        pair(name,stack)
-        for line in lines: bullet(line)
     if plan["skills"]:
         heading("Technical Skills")
         for group,items in plan["skills"]:
             line=d.add_paragraph()
-            line.add_run(group+": ").bold=True
-            line.add_run(items)
-    heading("Leadership and Training")
-    award=clean(profile["resume_evidence"]["E4"])
-    d.add_paragraph(award)
-    if profile.get("resume_bank") and plan["track"]=="genai":
-        d.add_paragraph(profile["resume_bank"]["internship"])
-    d.add_paragraph("Languages: "+", ".join(profile["presentation_languages"]))
+            run(line,group+": ",10.5,True)
+            run(line,items,10.5)
+    heading("Experience")
+    fields=profile.get("role_line","").split(" | ")
+    if len(fields)==3:
+        pair(fields[0],fields[2])
+        run(d.add_paragraph(),fields[1],10.5,False,accent)
+    elif fields[0]:pair(fields[0],"")
+    for _,line in plan["work"]:bullet(line)
+    heading("Selected Projects")
+    for name,stack,*lines in plan["projects"]:
+        pair(name,stack)
+        for line in lines:bullet(line)
+    heading("Education")
+    if profile.get("institution"):run(d.add_paragraph(),profile["institution"],10.5)
+    for degree in profile["education"]:
+        name,sep,dates=degree.rpartition(" | ")
+        pair(name if sep else degree,dates if sep else "")
+    heading("Awards and Training")
+    d.add_paragraph(clean(profile["resume_evidence"]["E4"]))
+    if plan.get("training"):d.add_paragraph(plan["training"])
+    elif profile.get("resume_bank") and plan["track"]=="genai":d.add_paragraph(profile["resume_bank"]["internship"])
+    line=d.add_paragraph()
+    run(line,"Languages: ",10.5,True)
+    run(line,", ".join(profile["presentation_languages"]),10.5)
     buf=io.BytesIO()
     d.save(buf)
     content=buf.getvalue()

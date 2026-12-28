@@ -38,12 +38,16 @@ def assess(j):
     t = j["title"].lower().replace("-"," ")
     body = j["jd"].lower()
     project=freelance(j)
+    if re.search(r"fitness instructor|automotive trainer|solidworks trainer|yoga instructor|gym trainer|personal trainer|appliance trainer",t):
+        return 0,"Excluded","Outside technical teaching and software preferences"
     if re.search(r"\b(technical services engineer|tse|ops|sales|presales|support|operations|telecaller|telecalling|bpo|contract|call center|business development|sdr|bdr|telemarketing)\b", t) or re.search(
         r"\b(own customer issues|center of our customer support|resolve customer tickets|cold call(?:s|ing)?|outbound calls|sales quotas?|sales targets?|inside sales|b2b lead generation|handle customer calls|contractual role|contract to hire|(?:employment|role|job) type\s*:\s*contract)\b",body):
         return 0,"Excluded","Excluded duties or contract terms detected. Verify wording."
     if re.search(r"\b(unpaid|commission.only|application fee|recruitment fee|security deposit|outbound calling|telemarketing|contractual|staffing contract|no longer accepting applications|position has been filled)\b",body+" "+t):
         return 0,"Excluded","Payment, contract, closed listing or excluded duties"
     experience=experience_months(body+" "+j["title"])
+    if re.search(r"trainer|instructor|faculty",t) and re.search(r"home appliances|refrigeration|automotive service|vehicle servicing",body):
+        return 0,"Excluded","Non-software instruction"
     if experience>24:
         return 0,"Excluded","Experience requirement above two years"
     flags = []
@@ -70,8 +74,9 @@ import generator
 def contact_text():
     return PROFILE.get("contact") or ((PRIVATE/"contact.txt").read_text(encoding="utf-8").strip() if (PRIVATE/"contact.txt").exists() else "")
 
-def render(j):
-    content,text,plan=generator.generate(j,PROFILE,contact_text())
+def render(j,profile=None):
+    profile=profile or PROFILE
+    content,text,plan=generator.generate(j,profile,profile.get("contact") or contact_text())
     wanted=terms(j["title"]+" "+j["jd"])
     missing=sorted(wanted-terms(text))
     ledger="\n".join(k+" - "+s for k,s in plan["work"])
@@ -91,6 +96,9 @@ Order: {', '.join(k for k,_ in plan['work'])}
 
 RESUME TEXT
 {text}"""
+    if plan.get("lens"):
+        import editorial
+        packet=editorial.report(content,plan,profile)+"\n\n"+packet
     return content,packet
 
 def analyze(j):
