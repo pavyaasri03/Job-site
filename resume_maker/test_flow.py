@@ -1,4 +1,4 @@
-﻿import io
+import io
 import unittest
 
 from docx import Document
@@ -35,3 +35,11 @@ class ExportChecks(unittest.TestCase):
         doc.save(data)
         with self.assertRaises(ValueError):
             audit(data.getvalue(),self.plan,self.contact)
+
+    def test_same_title_different_duties(self):
+        from .editorial import responsibility
+        self.assertEqual(responsibility("Deliver comprehensive training in ReactJS"), "instruction")
+        self.assertEqual(responsibility("Integrate third-party services"), "services")
+        self.assertEqual(responsibility("Testing and debugging applications"), "testing")
+        self.assertEqual(responsibility("Experience working with databases"), "database")
+        self.assertEqual(responsibility("Build pages with Next.js"), "frontend")

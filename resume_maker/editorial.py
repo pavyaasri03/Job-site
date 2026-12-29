@@ -15,7 +15,7 @@ SIGNALS={
     "ai":"ai|artificial intelligence|ml|generative ai|genai|machine learning|rag|retrieval|llm|nlp",
     "backend":"backend|fastapi|api|apis|python|docker|microservices|rest"
 }
-OTHER="Zoho|.NET|C#|Robotics|Excel VBA|PowerPoint|M.Tech|Java|Go|C++|C#|AWS|Azure|Kubernetes|GCP|PyTorch|TensorFlow|LangChain|LangGraph|Pandas|NumPy|Scikit-learn|Tableau|Power BI|Excel|Spark|Kafka|Redis|Angular|Salesforce|SAP|AutoCAD|SolidWorks|CAD|PLM|Blender|Java Spring|DSA|data structures|computer vision|networking|network security|deep learning|neural networks|teaching experience|public speaking|project management|instructional design|Microsoft Certified Trainer|CRM|RPA|SIP|SIP trunking|Selenium|n8n|Make.com|Zapier|Linux|PHP|machine learning|hybrid retrieval|structured logging|data preprocessing|regression tests|GitLab|Snowflake".split("|")
+OTHER="Flask|Vue.js|object relational mapping|Zoho|.NET|C#|Robotics|Excel VBA|PowerPoint|M.Tech|Java|Go|C++|C#|AWS|Azure|Kubernetes|GCP|PyTorch|TensorFlow|LangChain|LangGraph|Pandas|NumPy|Scikit-learn|Tableau|Power BI|Excel|Spark|Kafka|Redis|Angular|Salesforce|SAP|AutoCAD|SolidWorks|CAD|PLM|Blender|Java Spring|DSA|data structures|computer vision|networking|network security|deep learning|neural networks|teaching experience|public speaking|project management|instructional design|Microsoft Certified Trainer|CRM|RPA|SIP|SIP trunking|Selenium|n8n|Make.com|Zapier|Linux|PHP|machine learning|hybrid retrieval|structured logging|data preprocessing|regression tests|GitLab|Snowflake".split("|")
 ALIASES={"React":["react.js","reactjs"],"Node.js":["nodejs"],"Next.js":["nextjs"],"RAG":["retrieval augmented generation"],"REST APIs":["rest api","restful api","restful apis"],"RBAC":["role based access control"],"LLM orchestration":["llm orchestration"],"Generative AI":["genai"],"OOP":["object oriented programming"],"SEO":["search engine optimization"],"PostgreSQL":["postgres"]}
 
 def normalize(t):
@@ -47,10 +47,28 @@ def lens(j):
     scores={k:sum(7*bool(has(title,w))+bool(has(body,w)) for w in words.split("|")) for k,words in SIGNALS.items()}
     return max(scores,key=scores.get) if any(scores.values()) else "backend"
 
+def responsibility(jd):
+    """Recognize duties independently of the employer's advertised title."""
+    text=normalize(jd)
+    rules=[
+        ("instruction",r"deliver (?:comprehensive |technical |hands on )?training|teach students|conduct (?:training|classes)|develop curriculum"),
+        ("frontend",r"reactjs|next\.js|react\.js|react js"),
+        ("testing",r"testing and debugging|unit tests?|regression testing|test cases"),
+        ("services",r"integrate third party|integrate apis|third party services|external systems"),
+        ("database",r"relational mapping|database structures|working with databases|sql queries|database design"),
+    ]
+    return next((key for key,pattern in rules if re.search(pattern,text)),None)
+
+
 def refine(j,p,plan):
     b=p["resume_bank"]
     name=lens(j)
+    duty=responsibility(j["jd"]) if name in ("web","backend","systems","data") else None
+    if duty=="instruction":name="education"
     heading,summary,lead=b["editorial"][name]
+    # Variants describe verified work, never the duties of the prospective job.
+    if duty in ("testing","database"):lead="E1"
+    if duty=="services":lead="E3"
     title=normalize(j["title"])
     text=normalize(title+" "+j["jd"])
     words={w for group in b["skills"].values() for w in group.split(", ")}|set(OTHER)
@@ -65,6 +83,10 @@ def refine(j,p,plan):
         if eid=="E2" and name=="voice":choice="genai"
         if eid=="E1" and name=="education":choice="teaching"
         if eid=="E1" and name=="analytics":choice="genai"
+        if duty in ("testing","database") and eid=="E1" and "database" in versions:
+            choice="database"
+        if duty=="services" and eid=="E3" and "database" in versions:
+            choice="database"
         work.append((eid,versions[choice]))
     order=j.get("order")
     if isinstance(order,list) and sorted(order)==["E1","E2","E3"]:
@@ -75,6 +97,7 @@ def refine(j,p,plan):
     # Keep the extra achievement only when it is distinct from the main work.
     if name in ("education","mltraining","communication") and not match(dict(work)["E3"]):
         work=[pair for pair in work if pair[0]!="E3"]
+    if duty=="database":extra="database"
     if name=="voice":extra="genai"
     work.insert(1 if name!="voice" else len(work),("extra."+extra,b["extra"][extra]))
 
@@ -112,6 +135,9 @@ def refine(j,p,plan):
     }.get(name,[])
     if name=="education":emphasis+=["Python","SQL","JavaScript"]
     if name=="communication":emphasis=["Moodle","teacher review","question-level feedback","speech synthesis","speech-to-text"]
+    if duty=="database":emphasis+=["SQL","PostgreSQL","MongoDB","RBAC"]
+    if duty=="services":emphasis+=["REST APIs","FastAPI","SQL"]
+    if duty=="testing":emphasis+=["RBAC","Git"]
     if name=="mltraining":preference=["Education","AI systems","Languages"]
     ranked=sorted(groups,key=lambda g:(match(groups[g])+2*(g in preference),-preference.index(g) if g in preference else -10),reverse=True)
     skills=[]
@@ -140,8 +166,18 @@ def refine(j,p,plan):
         detail=b["editorial"][alternative][1].partition(". ")[2]
         if detail and not detail.startswith(("It ","This ","These ")):options.append(detail)
     if second:summary=first+". "+max(options,key=match)
+    # Pair complete approved sentences for the responsibilities of this posting.
+    anchors={"testing":("backend","systems"),"database":("backend","data"),
+             "services":("integration","systems"),"frontend":("web","web"),
+             "instruction":("education","education")}
+    if duty in anchors:
+        intro,detail=anchors[duty]
+        if intro in b["editorial"] and detail in b["editorial"]:
+            start=b["editorial"][intro][1].partition(". ")[0]
+            end=b["editorial"][detail][1].partition(". ")[2]
+            if end:summary=start+". "+end
     education=[p["institution"]]+[v.replace(" | ","\t") if v.count(" | ")==1 else "\t".join(v.rsplit(" | ",1)) for v in p["education"]]
-    plan.update(candidate=p["name"],education=education,award=p["resume_evidence"]["E4"],internships=internships)
+    plan.update(duty=duty,candidate=p["name"],education=education,award=p["resume_evidence"]["E4"],internships=internships)
     plan.update(lens=name,headline=heading,focus=summary,work=work,skills=skills,projects=[projects[k] for k in keys],
                 training=b["training"][training],wanted=sorted(wanted),project_ids=keys,track=track)
     return plan
@@ -166,4 +202,4 @@ def report(blob,plan,profile):
         +"Missing evidence: "+(", ".join(gaps) or "None detected")+"\n"
         +"Verified skills omitted: "+(", ".join(omitted) or "None")+"\n"
         +"Selected evidence: "+plan["lens"]+" · "+", ".join(plan["project_ids"])+" · "+plan["training"]+"\n"
-        +"Counts recognized terms only. Check eligibility, required experience and qualifications separately. No employer ATS prediction.")
+        +"Primary duties: "+(plan.get("duty") or plan["lens"])+"\nCounts recognized terms only. Check eligibility, required experience and qualifications separately. No employer ATS prediction.")

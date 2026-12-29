@@ -342,7 +342,7 @@ function render(){
   pipeline.onclick=()=>act('pipeline',{id:j.id})
   review.append(el('small','Only the public job description and anonymized skill tags go to Gemini. Check that the posting contains no private details.'),pipeline);d.append(review)
  }
- d.append(el('h3','Résumé Maker · Application packet'))
+ d.append(el('h3','Résumé Maker · Role and responsibilities'))
  if(data.ai&&!data.demo&&!j.submitted&&j.status!=='Excluded'){const analyze=el('button','Analyze public JD with Gemini');analyze.onclick=()=>act('analyze',{id:j.id});row.append(analyze)}
  const controls=el('div','','actions'),prepare=el('button',j.packet?'Prepare again':'Prepare locally','primary')
  prepare.onclick=()=>act('prepare',{id:j.id});if(!data.demo&&!j.submitted&&j.status!=='Excluded')controls.append(prepare);
