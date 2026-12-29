@@ -15,8 +15,28 @@ SIGNALS={
     "ai":"ai|artificial intelligence|ml|generative ai|genai|machine learning|rag|retrieval|llm|nlp",
     "backend":"backend|fastapi|api|apis|python|docker|microservices|rest"
 }
-OTHER="Flask|Vue.js|object relational mapping|Zoho|.NET|C#|Robotics|Excel VBA|PowerPoint|M.Tech|Java|Go|C++|C#|AWS|Azure|Kubernetes|GCP|PyTorch|TensorFlow|LangChain|LangGraph|Pandas|NumPy|Scikit-learn|Tableau|Power BI|Excel|Spark|Kafka|Redis|Angular|Salesforce|SAP|AutoCAD|SolidWorks|CAD|PLM|Blender|Java Spring|DSA|data structures|computer vision|networking|network security|deep learning|neural networks|teaching experience|public speaking|project management|instructional design|Microsoft Certified Trainer|CRM|RPA|SIP|SIP trunking|Selenium|n8n|Make.com|Zapier|Linux|PHP|machine learning|hybrid retrieval|structured logging|data preprocessing|regression tests|GitLab|Snowflake".split("|")
+OTHER="CrewAI|Semantic Kernel|AutoGen|FAISS|ChromaDB|Pinecone|pgvector|Pytest|JSON|tool calling|Flask|Vue.js|object relational mapping|Zoho|.NET|C#|Robotics|Excel VBA|PowerPoint|M.Tech|Java|Go|C++|C#|AWS|Azure|Kubernetes|GCP|PyTorch|TensorFlow|LangChain|LangGraph|Pandas|NumPy|Scikit-learn|Tableau|Power BI|Excel|Spark|Kafka|Redis|Angular|Salesforce|SAP|AutoCAD|SolidWorks|CAD|PLM|Blender|Java Spring|DSA|data structures|computer vision|networking|network security|deep learning|neural networks|teaching experience|public speaking|project management|instructional design|Microsoft Certified Trainer|CRM|RPA|SIP|SIP trunking|Selenium|n8n|Make.com|Zapier|Linux|PHP|machine learning|hybrid retrieval|structured logging|data preprocessing|regression tests|GitLab|Snowflake".split("|")
 ALIASES={"React":["react.js","reactjs"],"Node.js":["nodejs"],"Next.js":["nextjs"],"RAG":["retrieval augmented generation"],"REST APIs":["rest api","restful api","restful apis"],"RBAC":["role based access control"],"LLM orchestration":["llm orchestration"],"Generative AI":["genai"],"OOP":["object oriented programming"],"SEO":["search engine optimization"],"PostgreSQL":["postgres"]}
+
+ALIASES.update({"CI/CD":["ci cd"],"MCP":["model context protocol"],"unit testing":["unit tests","unit test"],
+                "vector databases":["vector database","vector db"],"agentic workflows":["agentic ai"],
+                "embeddings":["embedding"],"document chunking":["chunking"],"LLM orchestration":["orchestration"]})
+
+
+def relevant(item, name, text):
+    return name in item.get("roles", []) or any(has(text, w) for w in item.get("signals", []))
+
+
+def enrich_work(work, bank, name, text):
+    """Only verified employment achievements can replace lower-priority bullets."""
+    candidates=[]
+    for key, item in bank.get("achievements", {}).items():
+        if item.get("scope")!="employment" or item.get("status")!="verified":
+            continue
+        if relevant(item,name,text):
+            candidates.append((key,item["bullet"]))
+    return work[:1]+candidates[:2]+work[1:4-len(candidates[:2])]
+
 
 def normalize(t):
     return re.sub(r"[\s–—-]+"," ",t.casefold())
@@ -101,7 +121,18 @@ def refine(j,p,plan):
     if name=="voice":extra="genai"
     work.insert(1 if name!="voice" else len(work),("extra."+extra,b["extra"][extra]))
 
-    projects=b["projects"]
+    work=enrich_work(work,b,name,text)
+    if name=="integration":
+        sequence=["E1","extra.genai","E3","E2"]
+        work.sort(key=lambda item:sequence.index(item[0]) if item[0] in sequence else 2)
+    projects=dict(b["projects"])
+    personal={}
+    for key,item in b.get("independent",{}).items():
+        if item.get("status")!="built" or item.get("scope")!="personal" or not relevant(item,name,text):
+            continue
+        if key in projects:raise ValueError("Duplicate project ID")
+        personal[key]=[item["name"]+" (Personal project)",item["stack"],*item["bullets"]]
+    projects.update(personal)
     priority=["rag","vote","lms"]
     if name in ("education","communication","mltraining","strategy"):
         priority=["lms","rag","vote"]
@@ -111,6 +142,12 @@ def refine(j,p,plan):
         evidence=" ".join(projects[key])
         return match(evidence)+sum(2 for term in ("authentication","retrieval","ingestion","assignments","fingerprint","Moodle","voting","Docker") if has(text,term) and has(normalize(evidence),term))
     keys=sorted(priority,key=project_score,reverse=True)[:2]
+    if personal:
+        best=max(personal,key=project_score)
+        if name=="automation" or project_score(best)>project_score(keys[0]):
+            keys=[best,keys[0]]
+        elif project_score(best)>=project_score(keys[1]) or name=="integration":
+            keys[1]=best
     training="web" if name in ("web","communication","strategy") else "ml"
     internships=[b["training"][k] for k in (training,"web" if training=="ml" else "ml")]
     if name=="data" or has(text,"normalization"):internships.append(b["training"]["db"])
@@ -139,6 +176,14 @@ def refine(j,p,plan):
     if duty=="services":emphasis+=["REST APIs","FastAPI","SQL"]
     if duty=="testing":emphasis+=["RBAC","Git"]
     if name=="mltraining":preference=["Education","AI systems","Languages"]
+    if name in {"integration","ai","automation","mltraining"}:
+        emphasis+=["Python","semantic search","embeddings","document chunking","vector databases","unit testing","MCP"]
+    if name in {"integration","backend","systems"}:
+        emphasis+=["Git","Docker","CI/CD","PostgreSQL","unit testing"]
+    if name=="voice":emphasis+=["voice cloning","audio muxing"]
+    if name=="integration":emphasis+=["SQL","Generative AI","prompt engineering"]
+    if name in {"strategy","communication","education","mltraining"}:
+        emphasis+=["technical presentations","AI instruction"]
     ranked=sorted(groups,key=lambda g:(match(groups[g])+2*(g in preference),-preference.index(g) if g in preference else -10),reverse=True)
     skills=[]
     for g in ranked:
@@ -176,11 +221,39 @@ def refine(j,p,plan):
             start=b["editorial"][intro][1].partition(". ")[0]
             end=b["editorial"][detail][1].partition(". ")[2]
             if end:summary=start+". "+end
+    approved=b.get("summaries",{})
+    summary=approved.get(duty) or approved.get(name) or summary
+    if b.get("skill_layout"):
+        chosen={term for _,v in skills for term in v.split(", ")}
+        skills=[]
+        for group, terms in b["skill_layout"].items():
+            items=[w for w in terms if w in chosen]
+            if items:skills.append((group,", ".join(items)))
+            chosen.difference_update(items)
+        if chosen:skills.append(("Other tools",", ".join(sorted(chosen))))
+    plan["personal_names"]=[projects[k][0] for k in keys if k in personal]
     education=[p["institution"]]+[v.replace(" | ","\t") if v.count(" | ")==1 else "\t".join(v.rsplit(" | ",1)) for v in p["education"]]
     plan.update(duty=duty,candidate=p["name"],education=education,award=p["resume_evidence"]["E4"],internships=internships)
     plan.update(lens=name,headline=heading,focus=summary,work=work,skills=skills,projects=[projects[k] for k in keys],
                 training=b["training"][training],wanted=sorted(wanted),project_ids=keys,track=track)
     return plan
+
+def practice(gaps):
+    """Keep prospective work entirely outside the exported candidate copy."""
+    choices=[
+        ({"LangGraph","LangChain","CrewAI","Semantic Kernel","AutoGen"},
+         "Build a retrieval workflow with a tool call and a human review step. Test unsupported answers and publish a runnable example."),
+        ({"FAISS","ChromaDB","Pinecone","pgvector"},
+         "Index a public document collection and measure retrieval on a labeled question set."),
+        ({"Flask","Django","Pytest"},
+         "Implement a small job search API with tests for invalid inputs and duplicate results."),
+    ]
+    for terms,idea in choices:
+        matched=sorted(terms.intersection(gaps))
+        if matched:
+            return "Optional practice only (not completed) — choose one of "+", ".join(matched)+". "+idea
+    return ""
+
 
 def report(blob,plan,profile):
     doc=Document(io.BytesIO(blob))
@@ -202,4 +275,4 @@ def report(blob,plan,profile):
         +"Missing evidence: "+(", ".join(gaps) or "None detected")+"\n"
         +"Verified skills omitted: "+(", ".join(omitted) or "None")+"\n"
         +"Selected evidence: "+plan["lens"]+" · "+", ".join(plan["project_ids"])+" · "+plan["training"]+"\n"
-        +"Primary duties: "+(plan.get("duty") or plan["lens"])+"\nCounts recognized terms only. Check eligibility, required experience and qualifications separately. No employer ATS prediction.")
+        +"Primary duties: "+(plan.get("duty") or plan["lens"])+"\nCounts recognized terms only. Check eligibility, required experience and qualifications separately. No employer ATS prediction."+("\n"+practice(gaps) if practice(gaps) else ""))

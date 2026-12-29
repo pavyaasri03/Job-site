@@ -89,6 +89,11 @@ def audit(content, plan, contact):
         positions=[lines.index(h) for h in sections]
         if positions!=sorted(positions) or lines[positions[-2]+1:positions[-1]]!=plan["education"]:
             raise ValueError("Section order or education changed")
+        for name in plan.get("personal_names",[]):
+            if not any(l.split("\t")[0]==name for l in lines[positions[3]+1:positions[4]]):
+                raise ValueError("Missing personal project attribution")
+            if any(name.split(" (Personal project)")[0] in l for l in lines[positions[2]:positions[3]]):
+                raise ValueError("Personal project under employment")
         for term in [plan["focus"],plan["award"],*plan["internships"]]+[v for _,v in plan["skills"]]:
             if term not in text:raise ValueError("Missing selected content")
         if d.tables or d.inline_shapes or any(r.font.hidden for p in d.paragraphs for r in p.runs):

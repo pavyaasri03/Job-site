@@ -43,3 +43,24 @@ class ExportChecks(unittest.TestCase):
         self.assertEqual(responsibility("Testing and debugging applications"), "testing")
         self.assertEqual(responsibility("Experience working with databases"), "database")
         self.assertEqual(responsibility("Build pages with Next.js"), "frontend")
+
+    def test_ownership_and_status(self):
+        bank=self.profile["resume_bank"]
+        item=dict(scope="personal",status="built",signals=["scraping"],name="Independent tool",
+                  stack="Python",bullets=["Implemented scraping in Python."])
+        bank["independent"]={"tool":item}
+        bank["achievements"]={"portal":dict(scope="employment",status="verified",roles=["web"],
+                                           bullet="Created an employer portal.")}
+        job=dict(title="React developer",company="Example",jd="Python scraping with LangGraph")
+        blob,text,plan=generate(job,self.profile,self.contact)
+        employment,projects=text.split("SELECTED PROJECTS")
+        self.assertIn("Created an employer portal.",employment)
+        self.assertNotIn("Independent tool",employment)
+        self.assertIn("Independent tool (Personal project)",projects)
+        self.assertNotIn("LangGraph",text)
+        self.assertIn("Optional practice",report(blob,plan,self.profile))
+        for key,value in [("status","planned"),("scope","employment")]:
+            bank["independent"]["tool"]={**item,key:value}
+            self.assertNotIn("Independent tool",generate(job,self.profile,self.contact)[1])
+        bank["independent"]["tool"]=item
+        self.assertNotIn("Independent tool",generate(dict(job,jd="React UI"),self.profile,self.contact)[1])
