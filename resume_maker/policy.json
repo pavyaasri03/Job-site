@@ -1,0 +1,99 @@
+{
+  "tracks": {
+    "database": [
+      "mongodb",
+      "relational",
+      "schema",
+      "migration",
+      "database",
+      "data model",
+      "indexing",
+      "persistence",
+      "sql",
+      "transaction",
+      "backend"
+    ],
+    "genai": [
+      "genai",
+      "generative ai",
+      "llm",
+      "rag",
+      "python",
+      "embedding",
+      "machine learning",
+      "model evaluation",
+      "prompt",
+      "chunking",
+      "vector",
+      "ai engineer"
+    ],
+    "teaching": [
+      "teacher",
+      "trainer",
+      "instructor",
+      "faculty",
+      "curriculum",
+      "lesson",
+      "classroom",
+      "teaching",
+      "education",
+      "course",
+      "tutorial"
+    ],
+    "strategy": [
+      "growth",
+      "market research",
+      "marketing",
+      "strategy",
+      "founder",
+      "analytics",
+      "seo",
+      "partnership",
+      "business development"
+    ],
+    "web": [
+      "react",
+      "typescript",
+      "next.js",
+      "javascript",
+      "web application",
+      "frontend",
+      "full stack",
+      "api",
+      "node.js"
+    ]
+  },
+  "projects": {
+    "database": [
+      "vote",
+      "rag"
+    ],
+    "genai": [
+      "rag",
+      "vote"
+    ],
+    "teaching": [
+      "lms",
+      "rag"
+    ],
+    "strategy": [
+      "lms",
+      "rag"
+    ],
+    "web": [
+      "rag",
+      "vote"
+    ]
+  },
+  "blocked": [
+    "no revenue claim",
+    "no evidence",
+    "needs verification",
+    "unverified",
+    "private ledger",
+    "pending evidence",
+    "TODO",
+    "no metric",
+    "do not claim"
+  ]
+}

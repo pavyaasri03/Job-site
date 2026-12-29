@@ -171,6 +171,15 @@ def schedule():
             alerts="Scheduler error: "+type(error).__name__
         time.sleep(30)
 
+def rebuild_drafts(c,candidate):
+    rows=c.execute("""select * from jobs where status in ('Review','New','Shortlisted')
+        and resume is not null and not exists(select 1 from history where job_id=jobs.id
+        and status in ('Applied','Interview','Offer','Rejected'))""").fetchall()
+    for row in rows:
+        doc,packet=render(dict(row),candidate)
+        c.execute("update jobs set packet=?,resume=? where id=?",(packet,doc,row["id"]))
+    return len(rows)
+
 def action(d):
     a=d["action"]
     if a=="activate" and CLOUD and vault.key:
@@ -181,6 +190,10 @@ def action(d):
             save(c,"actors","enabled")
             save(c,"next_five","0")
         return "Pilot scheduled"
+    if a=="rebuild_resumes" and PROFILE.get("resume_bank",{}).get("editorial"):
+        with db() as c:
+            c.execute("begin immediate")
+            return {"updated":rebuild_drafts(c,PROFILE)}
     if a=="profile" and CLOUD:
         allowed={"name","education","presentation_languages","role_line","institution","resume_evidence","contact"}
         data=d["profile"]
@@ -197,12 +210,7 @@ def action(d):
         candidate={**PROFILE,**data}
         with db() as c:
             c.execute("begin immediate")
-            rows=c.execute("""select * from jobs where status in ('Review','New','Shortlisted')
-                and resume is not null and not exists(select 1 from history where job_id=jobs.id
-                and status in ('Applied','Interview','Offer','Rejected'))""").fetchall()
-            for row in rows:
-                doc,packet=render(dict(row),candidate)
-                c.execute("update jobs set packet=?,resume=? where id=?",(packet,doc,row["id"]))
+            rebuild_drafts(c,candidate)
             with tempfile.NamedTemporaryFile("w",dir=PRIVATE,delete=False,encoding="utf8") as f:
                 json.dump(candidate,f)
             os.replace(f.name,PRIVATE/"profile.json")
