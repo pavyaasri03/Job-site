@@ -76,8 +76,9 @@ def run(j):
         summary = "Gemini suggestions from limited tags. Verify against full JD.\n" + "\n".join(
             k.capitalize() + ": " + " ".join(plan[k].split()) for k in FIELDS)
     doc, packet = engine.render(job)
-    plan_check=engine.generator.select(job,engine.PROFILE)
-    engine.generator.audit(doc,plan_check,engine.contact_text())
+    if not packet.startswith("STUDIO REVIEW"):
+        plan_check=engine.generator.select(job,engine.PROFILE)
+        engine.generator.audit(doc,plan_check,engine.contact_text())
     _, category, flags = engine.assess(j)
     header = ("HOLD FOR HUMAN REVIEW | UNSENT\n" + category + " - " + flags +
               "\nLocal DOCX check: work bullets, project and leadership recovered. "

@@ -326,6 +326,19 @@ class Handler(BaseHTTPRequestHandler):
         u=urlsplit(self.path)
         q={k:v[0] for k,v in parse_qs(u.query).items()}
         if u.path=="/": return self.reply((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
+        if u.path.startswith("/studio"):
+            from resume_maker import profiles, studio
+            if u.path in ("/studio","/studio/"):
+                return self.reply(studio.page(),"text/html; charset=utf-8")
+            if u.path=="/studio/profile":
+                from engine import contact_text
+                return self.reply(profiles.owner(PROFILE,contact_text()))
+            if u.path=="/studio/example":return self.reply(profiles.example())
+            if u.path=="/studio/job":
+                with db() as c:
+                    row=c.execute("select title,company,jd from jobs where id=?",(q.get("id"),)).fetchone()
+                if row:return self.reply(dict(row))
+                return self.reply({"error":"Unknown job."},code=404)
         if u.path=="/api":
             with db() as c:
                 due=c.execute("select value from settings where key='next_five'").fetchone()
@@ -366,9 +379,13 @@ Listing data follows:\n"""
                 if code==200:vault.dirty.set()
                 return self.reply({},code=code)
             except Exception:return self.reply({},code=400)
-        if not self.local() or self.path!="/action" or self.headers.get("Origin")!=("https://" if CLOUD else "http://")+self.headers["Host"] or self.headers.get_content_type()!="application/json":
+        if not self.local() or self.path not in ("/action","/studio/run") or self.headers.get("Origin")!=("https://" if CLOUD else "http://")+self.headers["Host"] or self.headers.get_content_type()!="application/json":
             return self.reply({},code=403)
         try:
+            if self.path=="/studio/run":
+                if not self.ready():return
+                from resume_maker import studio
+                return studio.serve(self)
             n=int(self.headers["Content-Length"])
             if not 0<n<500000: raise ValueError()
             if not self.ready():return
@@ -388,4 +405,3 @@ if __name__=="__main__":
     print("CareerOS listening",PORT,flush=True)
     if os.getenv("CAREEROS_OPEN")=="1": webbrowser.open("http://localhost:8000")
     server.serve_forever()
-

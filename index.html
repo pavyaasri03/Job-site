@@ -77,7 +77,7 @@ aside,article{box-shadow:0 6px 16px #132f3605}
  .print-only{display:block;font-size:10pt;overflow-wrap:anywhere;margin-top:10px}
 }
 </style>
-<header><nav><div class="brand"><span class="mark">C</span>CareerOS</div><div class="actions"><button id="sync">Back up workspace</button><button class="primary" id="refresh">↻ Refresh jobs</button></div></nav></header>
+<header><nav><div class="brand"><span class="mark">C</span>CareerOS</div><div class="actions"><a href="/studio" target="_blank" rel="noopener">Résumé Studio</a><button id="sync">Back up workspace</button><button class="primary" id="refresh">↻ Refresh jobs</button></div></nav></header>
 <main>
 <section class="hero"><div><div class="eyebrow">30-day job search</div><h1>CareerOS’s workspace</h1></div><div id="stats" class="stats"></div></section>
 <div id="health" class="muted" role="status">Checking connections…</div>
@@ -342,7 +342,9 @@ function render(){
   pipeline.onclick=()=>act('pipeline',{id:j.id})
   review.append(el('small','Only the public job description and anonymized skill tags go to Gemini. Check that the posting contains no private details.'),pipeline);d.append(review)
  }
- d.append(el('h3','Résumé Maker · Experience and projects'))
+ const studioLink=el('a','Write and review in Résumé Studio ↗','primary')
+ studioLink.href='/studio?job='+encodeURIComponent(j.id);studioLink.target='_blank';studioLink.rel='noopener'
+ d.append(el('h3','Application documents'),studioLink)
  if(data.ai&&!data.demo&&!j.submitted&&j.status!=='Excluded'){const analyze=el('button','Analyze public JD with Gemini');analyze.onclick=()=>act('analyze',{id:j.id});row.append(analyze)}
  const controls=el('div','','actions'),prepare=el('button',j.packet?'Prepare again':'Prepare locally','primary')
  prepare.onclick=()=>act('prepare',{id:j.id});if(!data.demo&&!j.submitted&&j.status!=='Excluded')controls.append(prepare);

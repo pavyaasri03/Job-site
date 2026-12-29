@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Résumé Studio · CareerOS</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#183537;--teal:#006856;--soft:#e2f4ec;--line:#d8e4e0;--grey:#516765;--warn:#854506;--amber:#fff3db}
+body{margin:0;background:#f2f6f4;color:var(--ink);font:14px/1.48 "Segoe UI",Arial,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button,.back{border:1px solid #cbdad5;color:var(--ink);background:#fff;padding:9px 14px;line-height:1.35;border-radius:9px;font-weight:600;text-decoration:none;cursor:pointer}
+button:hover,.back:hover{color:var(--teal);border-color:#75a798;background:#f4fffb}
+button:disabled{opacity:.5;cursor:default}
+.major{background:var(--teal);border-color:var(--teal);color:white}
+.major:hover:not(:disabled){background:#004b41;color:white}
+.flat{border-color:transparent;background:transparent;padding-inline:9px}
+.sm{font-size:12px;padding:6px 10px}
+:focus-visible{outline:3px solid #0c9388;outline-offset:2px}
+[hidden]{display:none!important}
+header{background:white;border-bottom:1px solid var(--line)}
+nav,main{max-width:1550px;margin:auto;padding:0 clamp(16px,3.5vw,60px)}
+nav,.row,.bar,.tabs{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+nav,.bar{justify-content:space-between}
+nav{padding-block:15px}
+a{color:var(--teal)}
+.brand{font-size:19px;font-weight:720;letter-spacing:-.6px}
+.brand svg{vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h1{font:500 clamp(30px,3vw,41px)/1.15 Georgia,serif;letter-spacing:-1.25px}
+h2{font-size:19px;letter-spacing:-.45px;line-height:1.32}
+h3{font-size:15px;letter-spacing:-.2px}
+small,.hint{color:var(--grey);font-size:13px;font-weight:400;line-height:1.45}
+.hero{padding:26px 0 20px}
+.hero p{margin-top:5px}
+.tag,.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.15px;font-weight:700;color:var(--teal)}
+.tag{background:var(--soft);padding:5px 10px;border-radius:20px;font-size:10px}
+.warn{color:var(--warn);background:var(--amber)}
+#message{padding:11px 15px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:9px;margin-bottom:15px;overflow-wrap:anywhere}
+#message.error{border-left-color:#ba4d1a;color:#8c3215}
+.workspace{display:grid;grid-template-columns:minmax(345px,40%) minmax(0,1fr);gap:22px;margin-bottom:30px;align-items:start}
+.pane,.stage{min-width:0;border:1px solid var(--line);border-radius:17px;overflow:hidden;background:white;overflow-wrap:anywhere}
+.stage{background:#e3ece8;border-color:#d0ded8}
+.tabs,.toolbar{padding:10px 14px;background:white;border-bottom:1px solid var(--line)}
+.tabs{flex-wrap:nowrap;gap:5px}
+.tabs button{flex:1;padding:9px 3px;border-color:transparent;white-space:nowrap;font-size:13px;color:var(--grey)}
+.tabs button[aria-pressed="true"],.toolbar button[aria-pressed="true"]{color:var(--teal);background:var(--soft)}
+.pad{padding:clamp(16px,1.6vw,25px)}
+.vertical{display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+label,.label{font-size:13px;font-weight:620;display:block}
+input,textarea{margin:5px 0 0;display:block;width:100%;border:1px solid #c8d8d2;background:white;padding:10px 11px;border-radius:8px;line-height:1.48;font-weight:400;font-size:14px}
+input[type=color]{padding:4px;min-height:43px}
+input[type=checkbox]{accent-color:var(--teal);width:17px;height:17px;margin:2px 0 0;flex:none}
+textarea{resize:vertical;min-height:75px}
+input::placeholder,textarea::placeholder{color:#718282}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:500}
+.check small{display:block;margin-top:4px}
+.callout,.person{padding:14px 15px;border-radius:11px;background:#f1f6f4}
+.person b{display:block;font-size:15px}
+.person .avatar{display:grid;place-items:center;width:39px;height:39px;background:#d7eae2;border-radius:50%;font:600 15px Georgia,serif;color:#075a4e;flex:none}
+.person .who{flex:1;min-width:0}
+.person .who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.footer{border-top:1px solid var(--line);background:#fbfdfc;padding:18px 22px}
+.wide{width:100%;padding:13px}
+details{border:1px solid var(--line);border-radius:10px;background:white}
+details>summary{padding:12px 13px;cursor:pointer;font-weight:650}
+details[open]>summary{border-bottom:1px solid var(--line)}
+.inner{padding:13px;display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+.entry+.entry{border-top:1px dashed #b4c9c0;padding-top:15px}
+.entry{display:grid;gap:10px}
+.remove{color:#954731}
+#canvas{padding:clamp(14px,2vw,30px);min-height:560px}
+.paper{--accent:#11675f;background:#fff;max-width:822px;margin:auto;box-shadow:0 2px 4px #24493a13,0 12px 26px #23453610;border:1px solid #ccd9d3;min-height:540px;padding:6.5% 7.5%;font:14px/1.45 Calibri,"Segoe UI",sans-serif;color:#223b4a;overflow-wrap:anywhere}
+.paper h2{font-size:27px;letter-spacing:-.75px}
+.paper h3{color:var(--accent);border-bottom:1px solid #c3d1ca;font-size:13px;text-transform:uppercase;padding-bottom:3px;margin:15px 0 6px;letter-spacing:.5px}
+.paper h4{font-size:14px;margin:10px 0 1px}
+.paper .center{text-align:center}
+.paper a,.paper .role{color:var(--accent);font-weight:600}
+.paper .center p{margin-top:4px}
+.paper ul{margin-top:5px}
+ul{padding-left:18px;margin:6px 0}
+li+li{margin-top:5px}
+.paper li::marker,.review li::marker{color:var(--teal)}
+.start{padding:clamp(22px,4vw,48px);display:grid;align-content:center;gap:23px}
+.start h2{font:500 clamp(25px,3vw,34px)/1.2 Georgia,serif}
+.start .row{flex-wrap:nowrap;align-items:start;gap:14px}
+.step{display:grid;place-items:center;background:var(--soft);color:var(--teal);font-weight:700;min-width:35px;height:35px;border-radius:50%}
+.start b{font-size:16px}
+.start button{justify-self:start}
+.paper small{color:#435c6b}
+#canvas iframe{width:100%;height:82vh;min-height:550px;display:block;border:none}
+#canvas.edit{background:#fff}
+.review{gap:12px}
+.score{background:#123b3d;border-radius:12px;color:white;padding:19px;display:flex;gap:18px;align-items:center}
+.dial{display:grid;place-items:center;background:conic-gradient(#8df2ca var(--progress),#38605d 0);width:82px;height:82px;border-radius:50%;flex:none}
+.dial strong{display:grid;place-content:center;background:#123b3d;border-radius:50%;width:70px;height:70px;font:500 32px Georgia,serif}
+.score p{font-size:12px;color:#d6ebe8;margin-top:4px}
+.metric+.metric{padding-top:10px;border-top:1px solid var(--line)}
+progress{display:block;width:100%;height:7px;margin:7px 0;accent-color:var(--teal);background:#e3ebe8;border:none;border-radius:6px;overflow:hidden}
+progress::-webkit-progress-bar{background:#e3ebe8}
+progress::-webkit-progress-value{background:var(--teal)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chips span{background:var(--soft);color:#165e4d;padding:3px 8px;font-size:12px;border-radius:6px}
+.chips.gap span,.callout.warn{background:var(--amber);color:var(--warn)}
+.settings{border-top:1px solid var(--line);padding-top:14px}
+.mobile{display:none}
+@media(min-width:1051px){.pane,.stage{max-height:calc(100vh - 32px);overflow:auto;scrollbar-width:thin;position:sticky;top:16px}.tabs,.toolbar{position:sticky;top:0;z-index:1}}
+@media(max-width:1050px){.workspace{grid-template-columns:minmax(0,1fr)}.mobile{display:inline-block}.paper{max-width:760px}.hero{padding:19px 0}.stage,.pane{scroll-margin-top:10px}}
+@media(max-width:590px){.duo{grid-template-columns:minmax(0,1fr)}.hero{gap:13px}.hero .row{width:100%}.hero .row button{flex:1}.hero p{max-width:36ch}nav{padding-block:11px}nav .hint{display:none}.brand{font-size:17px}.brand svg{width:30px}button,.back{font-size:13px;padding:8px 10px}input,textarea{font-size:16px}.paper{font-size:13px}.paper h2{font-size:23px}#canvas{padding:10px}.paper .bar{gap:0}.score{padding:15px}.tabs{padding-inline:6px}.toolbar{padding:11px}.footer{padding:15px}.workspace{gap:14px}}
+</style>
+</head>
+<body>
+<header><nav>
+<div class="row brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#006856"/><path d="M25 11a10 10 0 1 0 0 14" stroke="white" fill="none" stroke-width="4"/><circle cx="24" cy="18" r="3" fill="#96f6c9"/></svg>CareerOS</div>
+<div class="row"><span class="hint">Private workspace</span><a class="back" href="/">← Dashboard</a></div>
+</nav></header>
+<main>
+<div class="bar hero">
+<div><h1>Résumé Studio</h1><p class="hint">Build a tailored résumé and check the evidence behind it.</p></div>
+<div class="row">
+<button id="new">New profile</button><button id="import">Import JSON</button><input type="file" id="file" accept=".json,application/json" hidden>
+<button id="save">Save profile</button>
+</div>
+</div>
+<p id="message" role="status" aria-live="polite" hidden></p>
+<div id="workspace" class="workspace" inert>
+<section class="pane" id="left" aria-label="Studio settings">
+<div class="tabs" id="tabs">
+<button id="jobTab" aria-pressed="true">01 &nbsp; Job</button>
+<button id="profileTab" aria-pressed="false">02 &nbsp; Profile</button>
+<button id="reviewTab" aria-pressed="false" disabled>03 &nbsp; Review</button>
+</div>
+<section class="pad vertical" id="job">
+<div class="person row"><span class="avatar" id="avatar"></span><div class="who"><b id="who"></b><small id="headline"></small></div><button class="sm" id="change">Edit profile</button></div>
+<div class="bar"><h2>Target job</h2><button class="sm flat" id="example">Try an example</button></div>
+<div class="duo">
+<label>Role title<input id="title" placeholder="Full Stack Developer" maxlength="160"></label>
+<label>Company<input id="company" placeholder="Employer name" maxlength="160"></label>
+</div>
+<label><span class="bar">Job description<small id="wordCount"></small></span>
+<textarea id="jd" rows="10" placeholder="Paste the full posting, including qualifications, responsibilities and preferred skills."></textarea></label>
+<small>Include the original wording so the reviewer can check required experience and education.</small>
+</section>
+<section class="pad vertical" id="profile" hidden></section>
+<section class="pad vertical review" id="review" hidden></section>
+<div class="footer vertical">
+<label class="check" id="consent"><input type="checkbox" id="ai"><span>Use Gemini for writing suggestions<small>Optional. Sends redacted job text, summary, work and project bullets, and skills to Gemini. Check for sensitive details before enabling. You’ll review the wording before export.</small></span></label>
+<button class="major wide" id="run">Write and review résumé →</button>
+<button class="mobile" id="showPaper">View résumé ↓</button>
+<small>Edits stay in this tab. Save the profile as a private JSON file to reuse it. This studio never submits applications.</small>
+</div>
+</section>
+<section class="stage" id="right" aria-label="Résumé preview">
+<div class="bar toolbar">
+<div class="row"><button class="sm" id="preview" aria-pressed="true">Preview</button><button class="sm" id="edit" disabled>Edit draft</button><button class="sm" id="viewPDF" disabled>View PDF</button></div>
+<div class="row"><button class="sm" id="word" disabled>↓ DOCX</button><button class="sm major" id="pdf" disabled>↓ PDF</button></div>
+</div>
+<div class="bar" style="padding:14px 19px 0"><span class="eyebrow" id="viewTitle">Profile preview</span><span id="state" class="tag">Loading</span></div>
+<div id="canvas"></div>
+<div class="pad vertical" id="draftBar" hidden>
+<label class="check" id="confirmWrap"><input type="checkbox" id="approved"><span>I verified the wording and can support each claim.</span></label>
+<button id="recheck" class="major">Review edited draft</button>
+</div>
+<div class="pad mobile"><button id="returnTop">↑ Back to editor</button></div>
+</section>
+</div>
+<noscript>Enable JavaScript to use Résumé Studio.</noscript>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const node=(tag,cls='',text=null)=>{
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(text!==null)n.textContent=text;
+  return n;
+};
+const block=(cls,...children)=>{
+  const n=node('div',cls);
+  n.append(...children);
+  return n;
+};
+const button=(text,fn,cls='')=>{
+  const b=node('button',cls,text);
+  b.type='button';b.onclick=fn;return b;
+};
+const asText=x=>typeof x==='string'?x.trim():'';
+const asList=x=>Array.isArray(x)?x.map(asText).filter(Boolean):[];
+const blankJob=()=>({title:'',company:'',jd:''});
+const linkNames=['Portfolio','GitHub','LinkedIn'];
+function safeLink(s){
+  try{
+    const url=new URL(s);
+    return url.protocol==='https:'&&url.hostname&&!url.username&&!url.password&&!/[\s\\<>"\x00-\x1f]/.test(s);
+  }catch{return false}
+}
+function profileData(obj={}){
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Select a profile JSON file saved in this studio.');
+  const p={links:Object.create(null),months:Number(obj.months)||0,
+    accent:/^#[0-9a-f]{6}$/i.test(obj.accent)?obj.accent:'#11675f'};
+  for(const key of ['name','email','phone','location','headline'])p[key]=asText(obj[key]);
+  for(const key of ['skills','education','awards','languages','highlights'])p[key]=asList(obj[key]);
+  for(const [label,value] of Object.entries(obj.links||{}))if(asText(value)){
+    if(!safeLink(value)||!label.trim())throw Error('Fix invalid links in the profile file. Use full HTTPS links.');
+    if(['__proto__','constructor','prototype'].includes(label))throw Error('Choose a different profile link label.');
+    p.links[label]=value;
+  }
+  for(const group of ['experience','projects']){
+    p[group]=(obj[group]||[]).map(x=>({
+      ...(group==='experience'?{title:asText(x.title),company:asText(x.company),dates:asText(x.dates)}:
+        {name:asText(x.name),stack:asText(x.stack),personal:x.personal===true}),
+      bullets:asList(x.bullets)
+    }));
+  }
+  return p;
+}
+let profile=profileData(),draft=null,report=null,job=blankJob(),tab='job',view='preview';
+let pending=false,dirty=false,edited=false,needsApproval=false,source='Workspace',pdfURL='';
+const mobile=()=>matchMedia('(max-width:1050px)').matches;
+const scrollToPanel=el=>{
+  el.scrollTop=0;
+  if(mobile()||el.getBoundingClientRect().top<0)el.scrollIntoView({block:'start'});
+};
+function notice(text='',error=false){
+  const m=$('message');m.textContent=text;m.hidden=!text;m.classList.toggle('error',error);
+  if(text&&m.getBoundingClientRect().top<0)m.scrollIntoView({block:'start'});
+}
+function busy(on){
+  pending=on;
+  $('workspace').inert=on;
+  for(const id of ['import','new','save'])$(id).disabled=on;
+}
+async function request(path,data){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),150000);
+  try{
+    const response=await fetch('/studio/'+path,{cache:'no-store',credentials:'same-origin',signal:controller.signal,
+      ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+    if(response.status===401)throw Error('Open the dashboard and sign in before using the studio.');
+    const result=await response.json().catch(()=>null);
+    if(!result||!response.ok||result.error)throw Error(result?.error||result?.message||'Studio request failed. Please retry.');
+    return result;
+  }catch(e){
+    if(e.name==='AbortError')throw Error('The studio timed out. Retry with Gemini disabled.');
+    throw e;
+  }finally{clearTimeout(timer)}
+}
+function resetOutput(){
+  if(pdfURL)URL.revokeObjectURL(pdfURL);
+  pdfURL='';report=draft=null;edited=needsApproval=false;
+  $('approved').checked=false;
+  $('review').replaceChildren();
+  view='preview';
+}
+function changed(){
+  dirty=true;notice();
+  if(report)resetOutput();
+  identity();render();
+}
+function draftChanged(){
+  dirty=edited=true;
+  $('approved').checked=false;
+  notice();
+  $('review').replaceChildren(node('h2','','Review pending'),node('p','hint','Run the review again to update the score and downloads.'));
+  controls();
+}
+function identity(){
+  $('who').textContent=profile.name||'New candidate';
+  $('headline').textContent=profile.headline||'Add your profile and experience';
+  $('avatar').textContent=profile.name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'+';
+  $('wordCount').textContent=(job.jd.trim()?job.jd.trim().split(/\s+/).length:0)+' words';
+}
+function setTab(next,scroll=true){
+  tab=next;
+  for(const id of ['job','profile','review']){
+    $(id).hidden=id!==tab;
+    $(id+'Tab').setAttribute('aria-pressed',id===tab);
+  }
+  if(scroll)scrollToPanel($('left'));
+}
+function replaceSession(p,j,label){
+  resetOutput();
+  profile=profileData(p);job={title:asText(j.title),company:asText(j.company),jd:asText(j.jd)};
+  source=label;dirty=false;
+  $('ai').checked=false;
+  for(const id of Object.keys(job))$(id).value=job[id];
+  identity();buildProfile();setTab(profile.name?'job':'profile',false);render();notice();
+  $('left').scrollTop=$('right').scrollTop=0;
+}
+function field(label,obj,key,opt={}){
+  const wrap=node('label','',label);
+  const input=node(opt.rows?'textarea':'input');
+  if(opt.rows)input.rows=opt.rows;
+  else input.type=opt.type||'text';
+  if(opt.limit)input.maxLength=opt.limit;
+  if(input.type==='number'){input.min=0;input.max=960;input.step=1}
+  input.autocomplete='off';
+  input.placeholder=opt.placeholder||'';
+  input.value=opt.list?obj[key].join(opt.list==='lines'?'\n':', '):obj[key]??'';
+  input.oninput=()=>{
+    obj[key]=opt.list?asList(input.value.split(opt.list==='lines'?/\r?\n/:/[,\n]/)):
+      input.type==='number'?Number(input.value):input.value;
+    (opt.change||changed)();
+  };
+  wrap.append(input);
+  if(opt.hint)wrap.append(node('small','',opt.hint));
+  return wrap;
+}
+function section(title,children,open=false){
+  const d=node('details');d.open=open;
+  d.append(node('summary','',title),block('inner',...children));return d;
+}
+function records(group){
+  const isWork=group==='experience';
+  const host=block('vertical'),items=profile[group];
+  const draw=()=>{
+    host.replaceChildren();
+    items.forEach((item,i)=>{
+      const row=block('entry',block('bar',node('h3','',(isWork?'Role ':'Project ')+(i+1)),
+        button('Remove',()=>{
+          if(item.bullets.length&&!confirm('Remove this entry and its evidence?'))return;
+          items.splice(i,1);draw();changed();
+        },'sm flat remove')));
+      if(isWork)row.append(field('Job title *',item,'title'),field('Employer *',item,'company'),
+        field('Dates',item,'dates',{placeholder:'May 2024 – Present'}));
+      else{
+        const check=node('input');check.type='checkbox';check.checked=item.personal;
+        check.onchange=()=>{item.personal=check.checked;changed()};
+        const label=node('label','check');
+        label.append(check,'Personal project');
+        row.append(field('Project name *',item,'name'),field('Tools and technologies',item,'stack'),label);
+      }
+      row.append(field('Verified achievements *',item,'bullets',{list:'lines',rows:Math.max(4,Math.min(12,item.bullets.length*3)),hint:'One per line. Include the result and how you measured it.'}));
+      host.append(row);
+    });
+    host.append(button(isWork?'+ Add role':'+ Add completed project',()=>{
+      if(items.length>=15)return notice('Use up to 15 entries in a section.',true);
+      items.push(isWork?{title:'',company:'',dates:'',bullets:[]}:{name:'',stack:'',personal:true,bullets:[]});
+      draw();changed();host.querySelector('.entry:last-of-type input')?.focus();
+    }));
+  };
+  draw();return host;
+}
+function buildProfile(){
+  const p=profile;
+  const labels=[...new Set([...linkNames,...Object.keys(p.links)])];
+  $('profile').replaceChildren(
+    block('bar',node('h2','','Candidate profile'),node('span','tag',source)),
+    node('p','hint','Use verified information only. Add at least one role or finished project. Fields marked * are required.'),
+    section('Personal details',[
+      field('Full name *',p,'name',{limit:150}),field('Professional title *',p,'headline',{limit:150}),
+      field('Email *',p,'email',{type:'email',limit:150}),field('Phone',p,'phone',{limit:150}),
+      field('Location',p,'location',{limit:150}),
+      block('duo',field('Experience in months',p,'months',{type:'number'}),field('Accent colour',p,'accent',{type:'color'}))
+    ],true),
+    section('Career highlights',[field('Verified outcomes for the summary',p,'highlights',{rows:6,list:'lines',hint:'Optional. One short outcome per line. Use confirmed figures only. The writer selects the most relevant example.'})]),
+section('Professional links',labels.map(k=>field(k,p.links,k,{type:'url',placeholder:'https://',limit:512}))),
+    section('Skills and languages',[
+      field('Verified skills',p,'skills',{rows:6,list:'csv',hint:'Separate skills with commas.'}),
+      field('Languages',p,'languages',{list:'csv',placeholder:'English, Tamil'})]),
+    section('Work experience',[records('experience')],!p.name),
+    section('Projects',[records('projects')]),
+    section('Education, awards and internships',[
+      field('Education',p,'education',{rows:4,list:'lines',hint:'One entry per line. Include the institution, grades and dates.'}),
+      field('Awards and internships',p,'awards',{rows:4,list:'lines',hint:'One per line.'})]),
+    button('Continue to job →',()=>setTab('job')),
+    button('Reload workspace profile',()=>load('profile'),'flat')
+  );
+}
+function list(lines){
+  const ul=node('ul');
+  for(const text of lines||[])ul.append(node('li','',text));
+  return ul;
+}
+function renderPaper(){
+  const data=draft||profile,paper=node('article','paper');
+  if(!draft&&!profile.name&&!profile.experience.length&&!profile.projects.length){
+    paper.classList.add('start');
+    paper.append(node('span','eyebrow','Getting started'),node('h2','','From a job description to a résumé you can defend.'));
+    for(const [i,title,detail] of [
+      ['1','Collect evidence','Add your completed projects, work history and the outcomes you can verify.'],
+      ['2','Choose a role','Paste the full posting to match responsibilities with your experience.'],
+      ['3','Review the draft','Check each claim, refine the wording and download Word and PDF files.']
+    ])paper.append(block('row',node('span','step',i),block('',node('b','',title),node('p','hint',detail))));
+    paper.append(button('Try a fictional example →',()=>load('example'),'major'));
+    $('canvas').replaceChildren(paper);
+    return;
+  }
+  const center=block('center',node('h2','',profile.name||'Your name'),
+    node('p','role',job.title?'Target role: '+job.title:profile.headline||'Target role'),
+    node('small','',[profile.location,profile.phone,profile.email].filter(Boolean).join('  ·  ')));
+  const links=node('p');
+  for(const [name,url] of Object.entries(profile.links)){
+    if(!safeLink(url))continue;
+    const a=node('a','',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+    if(links.childElementCount)links.append('  ·  ');
+    links.append(a);
+  }
+  center.append(links);
+  paper.append(center);
+  if(/^#[a-f0-9]{6}$/i.test(profile.accent))paper.style.setProperty('--accent',profile.accent);
+  const heading=text=>paper.append(node('h3','',text));
+  if(draft){
+    heading('Professional summary');paper.append(node('p','',draft.summary));
+  }
+  if(data.skills.length){heading('Skills');paper.append(node('p','',data.skills.join(' · ')))}
+  for(const group of ['experience','projects']){
+    if(!data[group].length)continue;
+    heading(group==='experience'?'Experience':'Selected projects');
+    for(const item of data[group]){
+      const title=group==='experience'?[item.title,item.company].filter(Boolean).join(' · '):item.name+(item.personal?' (Personal project)':'');
+      paper.append(block('bar',node('h4','',title),node('small','',item.dates||item.stack||'')),list(item.bullets));
+    }
+  }
+  for(const [key,label] of [['education','Education'],['awards','Awards and internships'],['languages','Languages']]){
+    if(!profile[key].length)continue;
+    heading(label);
+    for(const s of key==='languages'?[profile.languages.join(', ')]:profile[key])paper.append(node('p','',s));
+  }
+  $('canvas').replaceChildren(paper);
+}
+function editDraft(){
+  const fields=[node('h2','','Refine the draft'),
+    node('p','hint','Edit wording and order. Keep claims within the source profile. Change names, dates or project ownership in Profile.'),
+    field('Professional summary',draft,'summary',{rows:5,change:draftChanged}),
+    field('Skills',draft,'skills',{rows:4,list:'csv',change:draftChanged})];
+  for(const group of ['experience','projects']){
+    for(const item of draft[group]){
+      fields.push(field(item.title?[item.title,item.company].join(' · '):item.name,item,'bullets',
+        {rows:Math.min(14,item.bullets.length*3+2),list:'lines',hint:'One achievement per line.',change:draftChanged}));
+    }
+  }
+  $('canvas').replaceChildren(block('vertical',...fields));
+}
+function sourceLine(record,key){
+  if(key.startsWith('highlights.')) return record.highlights?.[Number(key.split('.')[1])-1]||'';
+  if(key.startsWith('summary.')) return record.summary||'';
+  const [group,i,j]=key.split('.');
+  return record[group]?.[Number(i)-1]?.bullets?.[Number(j)-1]||'';
+}
+function renderReview(){
+  const {analysis:a,review:r,checks:c,passes=[],mode}=report;
+  const score=block('dial',node('strong','',r.score));
+  score.style.setProperty('--progress',Math.min(100,Math.max(0,Number(r.score)))+'%');
+  const result=block('score',score,block('',
+    node('h2','',r.decision||'Internal review'),
+    node('p','','Internal quality score out of 100 · Target 90'),
+    node('p','','This does not predict employer screening.')));
+  const notes=[result,node('small','',mode)];
+  if(needsApproval)notes.push(block('callout warn',node('h3','','Check Gemini’s wording'),node('p','','Confirm the facts and review the draft again to unlock exports.')));
+  const eligibility=a.eligibility;
+  const hold=eligibility.reasons?.length;
+  notes.push(block(hold?'callout warn':'callout',node('h3','',hold?'Eligibility needs review':'No explicit eligibility gap detected'),
+    hold?list(eligibility.reasons):node('p','','Verify employer requirements manually, regardless of the quality score.')));
+  if(c.issues.length)notes.push(block('callout warn',node('h3','','Export paused'),list(c.issues)));
+  const remaining=r.blockers.filter(x=>!eligibility.reasons.includes(x));
+  if(remaining.length)notes.push(block('callout warn',node('h3','','Resolve before sending'),list(remaining)));
+  if(r.fixes.length)notes.push(block('callout',node('h3','','Suggested revisions'),list(r.fixes)));
+  notes.push(button('Edit draft →',()=>setView('edit'),'major'));
+  const progress=r.breakdown.map(row=>{
+    const bar=node('progress');bar.max=row.max;bar.value=row.score;
+    bar.setAttribute('aria-label',row.label);
+    return block('metric',block('bar',node('b','',row.label),node('span','',row.score+' / '+row.max)),bar,node('small','',row.feedback));
+  });
+  notes.push(section('Score breakdown',progress,true));
+  const criteria=[node('h3','','Hiring priorities'),list(a.priorities)];
+  if(eligibility.criteria?.length)criteria.push(node('h3','','Eligibility criteria'),list(eligibility.criteria));
+  for(const [title,terms,style] of [['Found in profile',a.matched,''],['Missing or unconfirmed',a.missing,'gap']]){
+    criteria.push(node('b','',title),block('chips '+style,...terms.map(t=>node('span','',t))));
+    if(!terms.length)criteria.push(node('small','','None detected'));
+  }
+  notes.push(section('Job requirements',criteria));
+  if(r.requirements?.length)notes.push(section('Evidence by requirement',r.requirements.map(item=>
+    block('metric',block('bar',node('b','',item.requirement),node('span',item.credit===1?'tag':'tag warn',
+      item.credit===1?'In evidence':item.credit?'Listed only':'Gap')),node('small','',[item.priority,...item.locations].join(' · '))))));
+  if(r.trace)notes.push(section('Source verification',Object.entries(r.trace).map(([key,sources])=>
+    block('metric',node('b','',key),node('p','',sourceLine(draft,key)),node('small','',sources.length?'Source · '+sources.join(', '):'Confirm this claim'),
+      ...sources.map(s=>node('p','hint',sourceLine(profile,s)))))));
+  if(passes.length)notes.push(section('Writing history',passes.map((pass,i)=>
+    block('metric',block('bar',node('b','','Pass '+(i+1)+' · '+pass.score+'/100'),...(pass.selected?[node('span','tag','Selected')]:[])),list(pass.changes)))));
+  notes.push(section('Reviewer findings',r.reviewers.map(group=>
+    block('metric',node('h3','',group.name),list(group.findings)))));
+  if(r.questions?.length)notes.push(section('Questions to strengthen your evidence',[list(r.questions)]));
+  notes.push(section('Export checks',[
+    node('b','',c.pages+' PDF page'+(c.pages===1?'':'s')),
+    ...[['text','Text and reading order'],['links','Hyperlink targets'],['layout','Basic page layout']].map(([key,title])=>
+      block('bar',node('span','',title),node('span',c[key]?'tag':'tag warn',c[key]?'Passed':'Review'))),
+    list(c.issues),node('small','','Review both documents visually before sending. Link checks compare destinations and cannot confirm that websites are online.')
+  ]));
+  notes.push(button('Save private review',()=>{
+    const {analysis,review,checks,passes,mode}=report;
+    saveJSON({analysis,review,checks,passes,mode},'private-review');
+  }));
+  $('review').replaceChildren(...notes);
+}
+function controls(){
+  const unlocked=Boolean(report&&!edited&&!needsApproval);
+  const held=report&&(report.review.blockers.length||report.review.score<90||report.analysis.eligibility.reasons.length||report.review.decision==='Revise');
+  $('reviewTab').disabled=!report;
+  $('edit').disabled=!report;
+  $('viewPDF').disabled=!report?.pdf||edited||needsApproval;
+  $('pdf').disabled=!unlocked||!report?.pdf;
+  $('word').disabled=!unlocked||!report?.docx;
+  $('state').textContent=edited?'Review pending':needsApproval?'Confirm wording':held?'Draft · review before sending':report?'Reviewed draft':'Source material';
+  $('state').className='tag'+(edited||needsApproval||held?' warn':'');
+  $('viewTitle').textContent={preview:draft?'Content preview':'Profile preview',viewPDF:'PDF preview',edit:'Manual revision'}[view];
+  for(const id of ['preview','viewPDF','edit'])$(id).setAttribute('aria-pressed',id===view);
+  $('draftBar').hidden=!(edited||needsApproval||view==='edit');
+  $('confirmWrap').hidden=!needsApproval;
+  $('recheck').disabled=needsApproval&&!$('approved').checked;
+  $('recheck').textContent=needsApproval?'Confirm and review wording':'Review edited draft';
+  $('run').textContent=report?'Rewrite from profile →':'Write and review résumé →';
+}
+function binary(format){
+  return new Blob([Uint8Array.from(atob(report[format]),x=>x.charCodeAt(0))],
+    {type:format==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function render(){
+  controls();
+  $('canvas').classList.toggle('edit',view==='edit');
+  if(view==='edit')return editDraft();
+  if(view==='viewPDF'){
+    if(!pdfURL)pdfURL=URL.createObjectURL(binary('pdf'));
+    const frame=node('iframe');frame.title='Exported PDF';frame.src=pdfURL;
+    const link=node('a','','Open PDF in a separate tab');link.href=pdfURL;link.target='_blank';link.rel='noopener';
+    $('canvas').replaceChildren(link,frame);
+  }else renderPaper();
+}
+function setView(next){
+  view=next;render();scrollToPanel($('right'));
+}
+function download(blob,label,ext){
+  const a=node('a'),url=URL.createObjectURL(blob);
+  a.href=url;
+  a.download=((profile.name||'candidate')+'-'+label).replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,125)+'.'+ext;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+const saveJSON=(value,label)=>download(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),label,'json');
+function replaceOK(){
+  return !(dirty||report||job.title||job.jd||source==='Imported')||confirm('Replace the current profile, job and draft? Save any changes you want to keep first.');
+}
+async function load(kind){
+  if(pending||!replaceOK())return;
+  busy(true);notice('Loading profile…');
+  try{
+    const p=await request(kind);
+    const sample={title:'Product Analyst',company:'Example Labs',jd:'We are seeking a Product Analyst with at least 1 year of experience. Build dashboards in Tableau and SQL to track activation and churn. Partner with product managers to run A/B tests, analyse onboarding in Python and present recommendations. Excel and experience with user research are preferred.'};
+    replaceSession(p.profile||p,kind==='example'?(p.job||sample):blankJob(),kind==='example'?'Example':'Workspace');
+    if(kind==='example')notice('This example uses fictional details. Choose New profile when you’re ready to start your own.');
+  }catch(e){notice(e.message,true)}
+  finally{busy(false)}
+}
+async function run(manual){
+  if(pending||(manual&&(!draft||needsApproval&&!$('approved').checked)))return;
+  if(!profile.name.trim()||!profile.headline.trim()||!profile.email.trim()||!profile.experience.length&&!profile.projects.length){
+    setTab('profile');return notice('Add a name, professional title, email and at least one completed project or role.',true);
+  }
+  if(!job.title.trim()||job.jd.trim().length<100){
+    setTab('job');return notice('Enter the target title and paste the full job description (at least 100 characters).',true);
+  }
+  if(!manual&&edited&&!confirm('Replace your edited draft with a new version from the source profile?'))return;
+  const ai=!manual&&$('ai').checked;
+  busy(true);
+  notice(ai?'Writing and reviewing with Gemini. This may take a minute…':'Checking the posting, evidence and exported documents…');
+  try{
+    const result=await request('run',{profile,job,ai,...(manual?{draft}: {})});
+    if(!result.draft||!result.review)throw Error('No review returned. Please retry.');
+    resetOutput();
+    report=result;draft=structuredClone(report.draft);
+    needsApproval=ai&&String(result.mode).startsWith('Gemini');
+    $('ai').checked=false;
+    dirty=true;
+    renderReview();render();setTab('review');$('right').scrollTop=0;
+    notice(needsApproval?'Read the draft and confirm the wording below the preview before exporting.':'Review complete. Check eligibility and any flagged claims before using this draft.');
+  }catch(e){notice(e.message,true)}
+  finally{busy(false)}
+}
+$('approved').onchange=controls;
+$('run').onclick=()=>run(false);$('recheck').onclick=()=>run(true);
+$('example').onclick=()=>load('example');
+$('change').onclick=()=>setTab('profile');
+$('showPaper').onclick=()=>setView('preview');
+$('returnTop').onclick=()=>scrollToPanel($('left'));
+$('new').onclick=()=>{if(replaceOK())replaceSession({},blankJob(),'New')};
+$('save').onclick=()=>{saveJSON(profile,'profile');notice('Save this private profile file securely. Use Import JSON to reopen it.')};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async event=>{
+  const file=event.target.files[0];event.target.value='';
+  if(!file||!replaceOK())return;
+  busy(true);
+  try{
+    if(file.size>400000)throw Error('The profile is too large. Choose a JSON file below 400 KB.');
+    const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(typeof data?.name!=='string'||!Array.isArray(data.skills))throw Error('Choose a candidate profile exported from the studio.');
+    replaceSession(data,blankJob(),'Imported');
+    setTab('profile');
+  }catch(e){notice(e instanceof SyntaxError?'Invalid profile JSON. Please check the file.':e.message,true)}
+  finally{busy(false)}
+};
+for(const id of ['title','company','jd'])$(id).oninput=()=>{job[id]=$(id).value;changed()};
+for(const id of ['job','profile','review'])$(id+'Tab').onclick=()=>setTab(id);
+for(const id of ['preview','viewPDF','edit'])$(id).onclick=()=>setView(id);
+for(const [id,ext] of [['word','docx'],['pdf','pdf']])$(id).onclick=()=>download(binary(ext),job.title,ext);
+async function init(){
+  busy(true);notice('Opening your private workspace…');
+  try{
+    const p=await request('profile');
+    replaceSession(p,blankJob(),'Workspace');
+    const id=new URLSearchParams(location.search).get('job');
+    if(id&&/^\d+$/.test(id)){
+      const jobData=await request('job?id='+id);
+      replaceSession(p,jobData,'Workspace');
+      if(!p.name)notice('Job loaded. Complete the candidate profile before writing.');
+    }
+  }catch(e){
+    if(!$('profile').childElementCount)replaceSession({},blankJob(),'New');
+    notice(e.message,true);
+  }finally{busy(false)}
+}
+init();
+</script>
+</body>
+</html>

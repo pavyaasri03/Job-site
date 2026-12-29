@@ -1,4 +1,10 @@
-﻿# Résumé Maker
+# Resume Studio
+
+Open /studio inside CareerOS or run python -m resume_maker.serve --open from the repository root. See [the operator guide](STUDIO.md) for setup, candidate import, brand customization, review logic and limitations.
+
+The dashboard, queue and new job alerts use the Studio writer for configured profiles with complete job descriptions. The earlier file-based Word exporter remains available for legacy profiles and exports.
+
+# Résumé Maker
 
 Run from the parent directory with Python and python-docx installed.
 

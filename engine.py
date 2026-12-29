@@ -76,6 +76,9 @@ def contact_text():
 
 def render(j,profile=None):
     profile=profile or PROFILE
+    if profile.get("resume_bank",{}).get("editorial") and len(j["jd"].strip())>=100:
+        from resume_maker.studio import workspace
+        return workspace(profile,profile.get("contact") or contact_text(),dict(j))
     content,text,plan=generator.generate(j,profile,profile.get("contact") or contact_text())
     wanted=terms(j["title"]+" "+j["jd"])
     missing=sorted(wanted-terms(text))
